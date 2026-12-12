@@ -4,13 +4,93 @@
 //---------------------------------------------------------------------------
 
 #include "Player.h"
+#include "Npc.h"
 #include "MainStage.h"
 #include "Component/ComponentCameraController.h"
 #include "Component/ComponentCharacterStats.h"
 #include "Component/ComponentPlayerState.h"
 #include "Component/ComponentPlayerPickUpTrigger.h"
+#include "Component/ComponentArenaBounds.h"
+#include "Component/ComponentGroundShadow.h"
+#include "Component/ComponentMatch.h"
+#include "Component/ComponentKnockdown.h"
+#include "StageConfig.h"
+#include "Game/Component/ComponentStateIdleWalk.h"
 #include "Component/ComponentStateIdleWalk.h"
 #include <cstring>
+#include <string>
+#include <vector>
+
+namespace {
+//One entry of the bottom HP row: who it is and where the HP comes from(下のHP列の1人分：誰のHPか)
+struct HpEntry
+{
+    std::string                label;       //Name shown above the bar(バーの上に出す名前)
+    ComponentCharacterStatsPtr stats;       //HP source(HPの元になるステータス)
+    bool                       isPlayer;    //True = the human player(プレイヤー本人ならtrue)
+};
+
+//Draw text with a black shadow so it is easy to read on any ground(どんな地面の上でも読めるように、黒い影つきで文字を描く)
+void DrawTextWithShadow(int x, int y, const char* text, unsigned int color)
+{
+    DrawString(x + 1, y + 1, text, GetColor(0, 0, 0));
+    DrawString(x, y, text, color);
+}
+
+//Bar color changes with the HP ratio: green -> yellow -> red(HPの割合でバーの色を変える：緑→黄→赤)
+unsigned int GetHpBarColor(float ratio)
+{
+    if(ratio > 0.5f)
+        return GetColor(60, 200, 60);    //Green(緑)
+    if(ratio > 0.25f)
+        return GetColor(240, 200, 0);    //Yellow(黄)
+    return GetColor(230, 40, 40);        //Red(赤)
+}
+
+//Draw one HP panel. (x, barY) is the top-left of the bar(HPパネルを1つ描く。(x, barY)がバーの左上)
+void DrawHpPanel(int x, int barY, int w, int h, const HpEntry& entry)
+{
+    const ComponentCharacterStats& stats = *entry.stats;
+
+    bool  dead  = stats.IsDead();
+    float ratio = stats.GetHPRatio();
+
+    //Text line sits right above the bar. Use the current font size, so we never change the global font(文字はバーのすぐ上。今のフォントサイズを使うので、全体のフォントは変えない)
+    int textY = barY - GetFontSize() - 2;
+
+    //Name on the left. The player is yellow like the PLAYER marker. Dead = gray(左に名前。プレイヤーは頭上のPLAYERと同じ黄色。死亡は灰色)
+    unsigned int nameColor = entry.isPlayer ? GetColor(255, 220, 0) : GetColor(255, 255, 255);
+    if(dead)
+        nameColor = GetColor(130, 130, 130);
+
+    DrawTextWithShadow(x, textY, entry.label.c_str(), nameColor);
+
+    //HP numbers on the right, or K.O. when dead(右にHPの数字。死んでいたらK.O.)
+    std::string hpText = dead ? "K.O." : std::to_string(stats.GetHP()) + "/" + std::to_string(stats.GetMaxHP());
+    int         textW  = GetDrawStringWidth(hpText.c_str(), (int)hpText.size());
+
+    DrawTextWithShadow(x + w - textW, textY, hpText.c_str(), dead ? GetColor(230, 40, 40) : GetColor(255, 255, 255));
+
+    //Bar: background, HP fill, border. Same look as the old player bar(バー：背景・HP・枠。前のプレイヤーのバーと同じ見た目)
+    DrawBox(x, barY, x + w, barY + h, GetColor(50, 50, 50), TRUE);
+
+    int fillW = (int)(w * ratio);
+    if(!dead && fillW < 2)
+        fillW = 2;    //Still alive = always show a tiny bit(生きている間は少しだけ必ず見せる)
+
+    if(!dead)
+        DrawBox(x, barY, x + fillW, barY + h, GetHpBarColor(ratio), TRUE);
+
+    DrawBox(x, barY, x + w, barY + h, GetColor(255, 255, 255), FALSE);
+
+    //Speed potion active: cyan outline and a thin timer line under the bar(スピードポーション中：水色の外枠と、バーの下に残り時間の細い線)
+    if(stats.HasSpeedBuff()) {
+        unsigned int cyan = GetColor(0, 220, 255);
+        DrawBox(x - 1, barY - 1, x + w + 1, barY + h + 1, cyan, FALSE);
+        DrawBox(x, barY + h + 3, x + (int)(w * stats.GetSpeedBuffRatio()), barY + h + 6, cyan, TRUE);
+    }
+}
+}    // namespace
 
 namespace PoittersPoint {
 //! @brief 初期化 / Initialize
@@ -21,13 +101,23 @@ bool Player::Init()
 
     SetName("Player");
 
+    //[DELETE] "auto player = Scene::Object::Create<Object>("Player");" was here. It made a SECOND, empty object also named "Player"
+    //that was never used, and anything that searched for "Player" by name could find that empty one instead of us
+    //([削除] ここに「auto player = Scene::Object::Create<Object>("Player");」があった。使われない空のオブジェクトを
+    // もう1つ「Player」という名前で作っていたので、名前で「Player」を探す処理が、自分ではなくその空のほうを見つけることがあった)
     AddComponent<ComponentModel>("data/Game/Models/Player/Salaryman.mv1")
         ->SetAnimation({
-            { "idle",          "data/Game/Models/Player/Anims/Idle.mv1", 0, 1.0f}, // Idle
-            { "walk",       "data/Game/Models/Player/Anims/Walking.mv1", 0, 3.3f}, // Walk
-            {"throw", "data/Game/Models/Player/Anims/Carry_Walking.mv1", 1, 1.0f}  // Throw/Carry related
+            {      "idle",           "data/Game/Models/Player/Anims/Idle.mv1", 0, 1.0f}, // Idle
+            {      "walk",        "data/Game/Models/Player/Anims/Walking.mv1", 0, 3.3f}, // Walk
+            {"carryStart", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f}, // 物を持ち上げ始める(OR_Anims)
+            { "carryWalk",  "data/Game/Models/Player/OR_Anims/Carry_walk.mv1", 3, 1.5f}, // 物を持ちながら歩く(OR_Anims)
+            {     "throw",       "data/Game/Models/Player/OR_Anims/Throw.mv1", 0, 1.0f}, // 物を投げる
+            { "carryHold", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f}, // 持ち位置のポーズ(Carry_startの終点フレーム)
+            //[ADD] Knockdown animations made with tools/AnimMaker. ComponentKnockdown plays them when hit
+            //([追加] tools/AnimMakerで作ったダウンのアニメ。当たった時にComponentKnockdownが再生する)
+            {      "down",        "data/Game/Models/Player/OR_Anims/Down.mv1", 0, 1.0f}, // 当たって後ろに飛び、仰向けに倒れる / hit, fly back, land on the back
+            {     "getup",       "data/Game/Models/Player/OR_Anims/GetUp.mv1", 0, 1.0f}  // 座って→しゃがんで→立つ / sit up, crouch, stand
     });
-
     SetTranslate({0, 5, 0});
 
     //Random stats: HP 10-20, strength 0.8-1.3(ランダムなステータス：HP10〜20、筋力0.8〜1.3)
@@ -38,12 +128,21 @@ bool Player::Init()
 
     auto col = AddComponent<ComponentCollisionCapsule>()    //
                    ->SetRadius(3.0f)
-                   ->SetHeight(13.0f);
+                   ->SetHeight(23.4f);
 
     col->UseGravity();
     col->SetCollisionGroup(ComponentCollision::CollisionGroup::PLAYER);
 
     AddComponent<ComponentPlayerPickUpTrigger>();
+
+    //Invisible wall, so the player can not fall off the stage(見えない壁。プレイヤーがステージから落ちないように)
+    AddComponent<ComponentArenaBounds>();
+
+    //Round shadow under the feet(足元の丸い影)
+    AddComponent<ComponentGroundShadow>()->SetRadius(StageConfig::PLAYER_SHADOW_RADIUS);
+
+    //Getting hit: slide back, drop the item, red bar until getting up(当たった時：後ろに滑って、物を落とし、起き上がるまで赤いバー)
+    AddComponent<ComponentKnockdown>();
 
     //UI
     UI_key_e = LoadGraph("data/Game/UI/E_Key.png");
@@ -55,38 +154,139 @@ void Player::Update()
 {
     Super::Update();
 
+    //Frozen during the countdown, after K.O. and after the match ended: no walking, no pickup, no throw
+    //(カウントダウン中・K.O.後・試合終了後は動けない：歩けない、拾えない、投げられない)
+    if(!ComponentMatch::CanAct(this)) {
+        if(auto walk = GetComponent<ComponentStateIdleWalk>())
+            walk->SetStatus(Component::StatusBit::Enable, false);
+
+        //[CHANGE] While the down/getup animation is playing (or lying after K.O.), do NOT play "idle" over it
+        //([変更] down/getupのアニメ中(K.O.で倒れたままの時も)は、上から「idle」を再生しない)
+        auto knock     = GetComponent<ComponentKnockdown>();
+        bool knockAnim = knock && knock->IsPlayingKnockAnimation();
+        if(auto mdl = GetComponent<ComponentModel>(); mdl && !knockAnim)
+            mdl->PlayAnimationNoSame("idle", true);
+
+        //[ADD] Getting hit cancels a throw that was in progress (the item was already dropped)
+        //([追加] 当たったら途中の投げを取り消す(物はもう落としている))
+        throwTimer_    = 0.0f;
+        throwReleased_ = false;
+        return;
+    }
+
     auto pickUpTrigger = GetComponent<ComponentPlayerPickUpTrigger>();
+
     if(!pickUpTrigger)
         return;
 
-    //Can not move while lifting an item. Turn the walk component off and on(アイテムを持ち上げている間は動けない。歩くコンポーネントをオフ/オンする)
-    bool lifting = pickUpTrigger->IsLifting();
-    if(auto walk = GetComponent<ComponentStateIdleWalk>())
-        walk->SetStatus(Component::StatusBit::Enable, !lifting);
+    auto mdl  = GetComponent<ComponentModel>();
+    auto walk = GetComponent<ComponentStateIdleWalk>();
 
+    bool lifting = pickUpTrigger->IsLifting();
+    bool holding = pickUpTrigger->HasItem();
+
+    //持ち上げが終わったら、次の持ち上げで速さを再計算させる(持ち上げが終わったら次の持ち上げで速さを再計算する)
+    if(!lifting)
+        liftAnimStarted_ = false;
+
+    //再生中の投げアニメ：腕伸展フレーム付近でアイテムを離す
+    if(throwTimer_ > 0.0f) {
+        throwTimer_ += GetDeltaTime();
+
+        if(!throwReleased_ && throwTimer_ >= throwReleaseTime_) {
+            throwReleased_ = true;
+            pickUpTrigger->ThrowItem();
+        }
+
+        //アニメーション再生が終わったら通常に戻す
+        if(throwTimer_ >= throwAnimTime_) {
+            throwTimer_    = 0.0f;
+            throwReleased_ = false;
+        }
+    }
+
+    //アイテムを持ち上げている間と投げている間は動けない。歩くコンポーネントをオフ/オンする(持ち上げ中と投げ中は動けない。歩くコンポーネントをオフ/オンする)
+    if(walk)
+        walk->SetStatus(Component::StatusBit::Enable, !lifting && throwTimer_ <= 0.0f);
+
+    //持ち上げ中はOR_Animsの「持ち始め」モーションを1回だけ再生(持ち上げ中はOR_Animsの持ち始めモーションを1回だけ再生)
     if(lifting) {
-        //Stand still until the lift is done(持ち上げが終わるまで立ち止まる)
-        if(auto mdl = GetComponent<ComponentModel>())
-            mdl->PlayAnimationNoSame("idle", true);
+        if(walk)
+            walk->SetAnimationsEnabled(false);
+
+        if(mdl) {
+            //持ち上げの初回だけ、物の大きさに応じた速さをcarryStartに設定する(大きくて重い物ほどゆっくり、小さい物ほど速く)
+            if(!liftAnimStarted_) {
+                liftAnimStarted_ = true;
+
+                float native = mdl->GetAnimationTotalTime("carryStart");    //速度1.0fでの総フレーム数(frame単位)
+                float dur    = pickUpTrigger->GetLiftDuration();            //物の大きさで決まった持ち上げ時間(秒)
+
+                //play_time_はframe単位で dt*kAnimFps_*speed 進むので、dur秒で終わる速さ = native / (kAnimFps_ * dur)
+                float speed = 1.0f;
+                if(native > 0.0f && dur > 0.001f)
+                    speed = native / (kAnimFps_ * dur);
+
+                if(speed < minLiftAnimSpeed_)
+                    speed = minLiftAnimSpeed_;
+                if(speed > maxLiftAnimSpeed_)
+                    speed = maxLiftAnimSpeed_;
+
+                mdl->SetAnimationSpeed("carryStart", speed);
+            }
+
+            mdl->PlayAnimationNoSame("carryStart", false, 0.2f, 0.0f);
+        }
 
         return;
     }
 
-    //E key: throw if holding an item, otherwise pick up(Eキー：持っていれば投げる、持っていなければ拾う)
-    if(!Input::IsKeyOn(KEY_INPUT_E))
+    //投げ中はアニメ再生に任せてタイマーを待つ(投げ中はアニメ再生に任せてタイマーを待つ)
+    if(throwTimer_ > 0.0f)
         return;
 
-    if(pickUpTrigger->HasItem())
-        pickUpTrigger->ThrowItem();
-    else
-        pickUpTrigger->PickUpItem();
-}
+    if(holding) {
+        //歩くコンポーネントにidle/walkで上書きさせない(歩くコンポーネントにidle/walkで上書きさせない)
+        if(walk)
+            walk->SetAnimationsEnabled(false);
 
-void Player::TakeDamage(int dmg)
-{
-    // Damage handling for Poitters Point style HP / ダメージ処理
-    if(auto stats = GetComponent<ComponentCharacterStats>())
-        stats->TakeDamage(dmg);
+        if(mdl) {
+            //歩く時はOR_AnimsのCarry_walk、 stand時はCarry_start_1の終点ポーズを保持(歩く時はOR_AnimsのCarry_walk、立っている時はCarry_start_1の終点ポーズを保持)
+            if(Input::IsKey(KEY_INPUT_W) || Input::IsKey(KEY_INPUT_S) || Input::IsKey(KEY_INPUT_A) || Input::IsKey(KEY_INPUT_D))
+                mdl->PlayAnimationNoSame("carryWalk", true, 0.2f, 0.0f);
+            else
+                mdl->PlayAnimationNoSame("carryHold", false, 0.3f, 33.0f);    //終点ポーズ(start_time=33f)
+        }
+    }
+    else if(walk) {
+        //手ぶら：歩くコンポーネントにidle/walkを戻す(手ぶら：歩くコンポーネントにidle/walkを戻す)
+        walk->SetAnimationsEnabled(true);
+    }
+
+    //Eキー：持っていれば投げる、持っていなければ拾う。1回押しのみ有効(Eキー：持っていれば投げる、持っていなければ拾う。1回押しのみ有効)
+    if(!Input::IsKeyDown(KEY_INPUT_E))
+        return;
+
+    if(holding) {
+        //実再生長(frame)を読み取り、腕伸展フレーム位置(割合)でアイテムを離すようにリリース/終了時刻を決める
+        float native = mdl ? mdl->GetAnimationTotalTime("throw") : 0.0f;
+
+        //投げアニメ開始
+        if(mdl)
+            mdl->PlayAnimation("throw", false, 0.2f, 0.0f);
+
+        //nativeはframe単位。実秒=frame/kAnimFps_。腕伸展は全体のthrowReleaseRatio_位置で投げる
+        if(native > 0.0f) {
+            throwAnimTime_    = native / kAnimFps_;
+            throwReleaseTime_ = throwAnimTime_ * throwReleaseRatio_;
+        }
+
+        throwTimer_    = 0.01f;
+        throwReleased_ = false;
+    }
+    else {
+        pickUpTrigger->PickUpItem();
+    }
 }
 
 void Player::PostDraw()
@@ -94,7 +294,7 @@ void Player::PostDraw()
     //Always show who the player is(いつもプレイヤーが誰か分かるように表示する)
     DrawPlayerMarker();
     DrawPickUpIcon();
-    DrawHpBar();
+    DrawHpHud();
 }
 
 void Player::DrawPickUpIcon()
@@ -115,24 +315,42 @@ void Player::DrawPickUpIcon()
     DrawRotaGraphF(screen_pos.x, screen_pos.y, 0.05f, 0.0f, UI_key_e, 1);
 }
 
-void Player::DrawHpBar()
+void Player::DrawHpHud()
 {
-    auto stats = GetComponent<ComponentCharacterStats>();
-    if(!stats)
+    //Collect everyone who has HP. The player is always first (left), then the NPCs(HPを持つ全員を集める。プレイヤーが一番左、そのあとNPC)
+    std::vector<HpEntry> entries;
+
+    if(auto myStats = GetComponent<ComponentCharacterStats>())
+        entries.push_back({"PLAYER", myStats, true});
+
+    //[CHANGE] Show the character name (CVS / POLICE / JGSDF) instead of "NPC 1, NPC 2...", so you can tell who is who
+    //([変更] 「NPC 1, NPC 2…」ではなくキャラ名(CVS/POLICE/JGSDF)を出す。誰が誰か分かるように)
+    for(auto& npc : Scene::GetObjectsPtr<PoittersPoint::Npc>()) {
+        if(auto npcStats = npc->GetComponent<ComponentCharacterStats>())
+            entries.push_back({npc->GetCharacterDef().name, npcStats, false});
+    }
+
+    if(entries.empty())
         return;
 
-    //Bar position and size in pixels(バーの位置と大きさ(ピクセル))
-    int x = 20;
-    int y = 20;
-    int w = 200;
-    int h = 20;
+    //Layout in pixels(レイアウト(ピクセル))
+    const int barH   = 18;    //Bar height(バーの高さ)
+    const int gap    = 30;    //Space between panels(パネルの間隔)
+    const int margin = 20;    //Space from the screen edge(画面の端からの余白)
+    int       count  = (int)entries.size();
 
-    DrawBox(x, y, x + w, y + h, GetColor(50, 50, 50), TRUE);                                //Background(背景)
-    DrawBox(x, y, x + (int)(w * stats->GetHPRatio()), y + h, GetColor(255, 0, 0), TRUE);    //HP(HP)
-    DrawBox(x, y, x + w, y + h, GetColor(255, 255, 255), FALSE);                            //Border(枠)
+    //Each panel is 200px like before, but gets smaller if the window is too narrow(1パネル200pxだが、画面が狭い時は小さくする)
+    int panelW = 200;
+    int maxW   = (WINDOW_W - margin * 2 - gap * (count - 1)) / count;
+    if(panelW > maxW)
+        panelW = maxW;
 
-    //DrawFormatString works like printf, so no sprintf buffer is needed(DrawFormatStringはprintfと同じ書き方なので、sprintfのバッファは不要)
-    DrawFormatString(x + w + 10, y + 3, GetColor(255, 255, 255), "HP: %d/%d", stats->GetHP(), stats->GetMaxHP());
+    //Center the whole row, put it at the bottom(列全体を中央にそろえて、画面の下に置く)
+    int totalW = panelW * count + gap * (count - 1);
+    int startX = (WINDOW_W - totalW) / 2;
+    int barY   = WINDOW_H - margin - barH;
+
+    for(int i = 0; i < count; ++i) DrawHpPanel(startX + i * (panelW + gap), barY, panelW, barH, entries[i]);
 }
 
 void Player::DrawPlayerMarker()
