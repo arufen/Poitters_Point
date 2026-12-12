@@ -102,8 +102,10 @@ void Npc::ApplyCharacter(NpcCharacterId id)
     //[ADD] cha0003 POLICE: catch/guard items thrown from the front. Other characters do not have it
     //([追加] cha0003 POLICE：前から投げられた物をキャッチ・ガードする。ほかのキャラは持たない)
     if(def.catchGuard) {
-        if(!GetComponent<ComponentCatchGuard>())
-            AddComponent<ComponentCatchGuard>();
+        auto guard = GetComponent<ComponentCatchGuard>();
+        if(!guard)
+            guard = AddComponent<ComponentCatchGuard>();
+        guard->SetChance(def.catchChance, def.guardChance);    //[ADD] Per-character chances([追加] キャラごとの確率)
     }
     else {
         RemoveComponent<ComponentCatchGuard>();

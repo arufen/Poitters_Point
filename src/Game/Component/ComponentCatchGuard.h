@@ -57,6 +57,12 @@ public:
     //Damage after a guard (rounded down, can be 0)(ガードした後のダメージ(切り捨て。0もある))
     int GetGuardDamage(int damage) const;
 
+    //[ADD] Chances 0.0-1.0 (1.0 = always, the first version). catchChance is tried first, guardChance only when
+    //the catch did not happen. When both fail it is a normal hit. Chainable
+    //([追加] 確率0.0〜1.0(1.0＝必ず。最初の版と同じ)。先にcatchChanceを試し、キャッチしなかった時だけguardChanceを試す。
+    // 両方外れたら普通に当たる。つなげて呼べる)
+    ComponentCatchGuardPtr SetChance(float catchChance, float guardChance);
+
     //The AI asks this every frame: true once after a new catch, and outThrower = who threw the item (can be nullptr).
     //Only compare outThrower with live objects, never use it as a pointer
     //(AIが毎フレーム聞く：新しくキャッチした後に1回だけtrue。outThrower＝その物を投げた人(nullptrもある)。
@@ -93,6 +99,11 @@ private:
     bool          caughtNew_    = false;    //A catch the AI has not read yet(AIがまだ読んでいないキャッチ)
 
     //Count of catches/guards, only for the GUI(キャッチ・ガードの回数。GUI表示用)
+    float catchChance_ = 1.0f;    //[ADD] Chance to catch a front hit([追加] 前からの物をキャッチする確率)
+    float guardChance_ = 1.0f;    //[ADD] Chance to guard when not caught([追加] キャッチしなかった時にガードする確率)
+
+    int tryCount_   = 0;    //[ADD] Hits that asked TryBlock(), only for the GUI([追加] TryBlock()が呼ばれた回数。GUI表示用)
+    int frontCount_ = 0;    //[ADD] Of those, how many came from the front([追加] そのうち前から来た回数)
     int catchCount_ = 0;
     int guardCount_ = 0;
 

@@ -56,6 +56,10 @@ struct NpcCharacterDef
     //[ADD] Can catch/guard items thrown from the front (ComponentCatchGuard). cha0003 POLICE only
     //([追加] 前から投げられた物をキャッチ・ガードできる(ComponentCatchGuard)。cha0003 POLICEだけ)
     bool catchGuard = false;
+
+    //[ADD] Chances 0.0-1.0 for catchGuard. 1.0 = always (the first version)([追加] catchGuardの確率0.0〜1.0。1.0＝必ず(最初の版))
+    float catchChance = 1.0f;    //Catch into the hands(手の中にキャッチ)
+    float guardChance = 1.0f;    //Guard when not caught(キャッチしなかった時にガード)
 };
 
 //The data of one character(1キャラのデータ)
@@ -128,6 +132,8 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
         28.0f / 82.0f,
         0.7f, //Hard to blow away(吹き飛びにくい)
         true, //[ADD] Catch/guard from the front([追加] 前からの物をキャッチ・ガード)
+        0.6f, //[ADD] Catches 60% of front hits when the hands are free([追加] 手が空いていれば前からの物の60%をキャッチ)
+        0.7f, //[ADD] Otherwise guards 70% of them, the rest is a normal hit([追加] それ以外は70%をガード。残りは普通に当たる)
     };
 
     //-----------------------------------------------------------------------
