@@ -124,7 +124,12 @@ void Item::OnHit(const ComponentCollision::HitInfo& hit_info)
             if(auto stats = other->GetComponent<ComponentCharacterStats>()) {
                 //[ADD] cha0003 POLICE: catch or guard from the front, asked BEFORE the damage
                 //([追加] cha0003 POLICE：前からならキャッチかガード。ダメージの「前」に聞く)
-                int  damage    = GetDamage();
+                //[CHANGE] x the thrower's hitPower (cha0004 JGSDF: huge damage on a direct hit). At least 1
+                //([変更] ×投げた人のhitPower(cha0004 軍隊：直撃時のダメージが絶大)。最低1)
+                const float hitPower = pickup->GetHitPower();
+                int         damage   = (int)((float)GetDamage() * hitPower + 0.5f);
+                if(damage < 1)
+                    damage = 1;
                 bool knockDown = true;
                 if(auto guard = other->GetComponent<ComponentCatchGuard>()) {
                     auto result = guard->TryBlock(std::static_pointer_cast<Item>(shared_from_this()), *pickup);
@@ -159,7 +164,8 @@ void Item::OnHit(const ComponentCollision::HitInfo& hit_info)
                             dir   = other->GetTranslate() - GetTranslate();
                             dir.y = 0.0f;
                         }
-                        knock->Knock(dir, weight_ * StageConfig::KNOCKBACK_DISTANCE_PER_WEIGHT);
+                        //[CHANGE] x hitPower: a JGSDF hit blows people much further([変更] ×hitPower：軍隊に当てられるとずっと遠くへ飛ぶ)
+                        knock->Knock(dir, weight_ * StageConfig::KNOCKBACK_DISTANCE_PER_WEIGHT * hitPower);
                     }
 
                     pickup->OnHitCharacter();
