@@ -177,19 +177,38 @@ void ShowFps(f32 delta)
     //----------------------------------------------------------
     // 表示位置設定
     //----------------------------------------------------------
-    constexpr u32 corner = 2;    // 0:左上 1:右上 2:左下 3: 右下
+    // ゲーム画面に重なって見にくいので、ゲームウィンドウの外（右側の下寄せ）に出す
+    // （Sceneウィンドウと同じように、ゲームウィンドウとは別のウィンドウになる）
+    // 右側にモニターの余白が無い時（最大化など）は、今までどおりゲーム画面の中の左下に出す
     {
-        constexpr f32        PADDING   = 10.0f;    // 余白部分
+        constexpr f32        PADDING   = 10.0f;     // 余白部分
+        constexpr f32        FPS_W     = 320.0f;    // FPSウィンドウのおおよその幅（はみ出しの判定用）
         const ImGuiViewport* viewport  = ImGui::GetMainViewport();
         ImVec2               work_pos  = viewport->WorkPos;    // WorkPosを使用するとメニューバーなどの位置を考慮した位置が取得できる
         ImVec2               work_size = viewport->WorkSize;
-        ImVec2               window_pos, window_pos_pivot;
-        window_pos.x       = (corner & 1) ? (work_pos.x + work_size.x - PADDING) : (work_pos.x + PADDING);
-        window_pos.y       = (corner & 2) ? (work_pos.y + work_size.y - PADDING) : (work_pos.y + PADDING);
-        window_pos_pivot.x = (corner & 1) ? 1.0f : 0.0f;
-        window_pos_pivot.y = (corner & 2) ? 1.0f : 0.0f;
-        ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, window_pos_pivot);
-        ImGui::SetNextWindowViewport(viewport->ID);
+
+        // 右側に置けるか：ゲームウィンドウの右端の外に FPS_W 分の余白があるモニターがあるか
+        const f32 outside_x = viewport->Pos.x + viewport->Size.x + PADDING;
+        const f32 bottom_y  = viewport->Pos.y + viewport->Size.y;
+        bool      outside   = false;
+        if(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
+            for(const ImGuiPlatformMonitor& monitor : ImGui::GetPlatformIO().Monitors) {
+                const ImVec2 mp = monitor.WorkPos;
+                const ImVec2 ms = monitor.WorkSize;
+                if(outside_x >= mp.x && outside_x + FPS_W <= mp.x + ms.x && bottom_y > mp.y && bottom_y <= mp.y + ms.y + 1.0f) {
+                    outside = true;
+                    break;
+                }
+            }
+        }
+
+        if(outside) {
+            ImGui::SetNextWindowPos(ImVec2(outside_x, bottom_y), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+        }
+        else {
+            ImGui::SetNextWindowPos(ImVec2(work_pos.x + PADDING, work_pos.y + work_size.y - PADDING), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+            ImGui::SetNextWindowViewport(viewport->ID);
+        }
     }
 
     //----------------------------------------------------------
