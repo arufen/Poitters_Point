@@ -19,9 +19,11 @@ namespace PoittersPoint {
 //Which NPC character(どのNPCキャラか)
 enum class NpcCharacterId
 {
-    CVS,       //cha0002 バイト(CVS)
-    POLICE,    //cha0003 警察官(POLICE)   [ADD]([追加])
-    JGSDF,     //cha0004 軍隊(JGSDF)      [ADD]([追加])
+    SALARYMAN,    //cha0001 サラリーマン(Salaryman) [ADD] The Player's default. Also an NPC when the player picks someone else
+                  //([追加] プレイヤーの初期キャラ。プレイヤーが別のキャラを選んだ時はNPCとしても出る)
+    CVS,          //cha0002 バイト(CVS)
+    POLICE,       //cha0003 警察官(POLICE)   [ADD]([追加])
+    JGSDF,        //cha0004 軍隊(JGSDF)      [ADD]([追加])
 
     Count
 };
@@ -157,7 +159,43 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
         0.8f, //A bit hard to blow away(少し吹き飛びにくい)
     };
 
+    //-----------------------------------------------------------------------
+    //[ADD] cha0001 サラリーマン(Salaryman): the all-rounder. Same numbers the Player used before character select
+    //Used by the Player (Player::ApplyCharacter) and by an NPC when the player picks another character
+    //No run animation, so it walks with Walking (fast playback), like the Player always did
+    //([追加] cha0001 サラリーマン：バランス型。キャラセレクト前のプレイヤーと同じ数字
+    // プレイヤー(Player::ApplyCharacter)と、プレイヤーが別のキャラを選んだ時のNPCが使う
+    // 走るアニメが無いので、今までのプレイヤーと同じくWalkingを速く再生して歩く)
+    //-----------------------------------------------------------------------
+    static const NpcCharacterDef SALARYMAN = {
+        "cha0001",
+        "SALARYMAN",
+        "data/Game/Models/Player/Salaryman.mv1",
+        {
+          // name          file                                                    index speed
+            {"idle", "data/Game/Models/Player/Anims/Idle.mv1", 0, 1.0f},                    // 待機 / idle
+            {"run", "data/Game/Models/Player/Anims/Walking.mv1", 0, 3.3f},                  // 歩く / walk
+            {"carryStart", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f},    // 持ち上げ / lift
+            {"carryWalk", "data/Game/Models/Player/OR_Anims/Carry_walk.mv1", 3, 1.5f},      // 持って歩く / carry walk
+            {"carryHold", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f},     // 持って立つ / carry hold
+            {"throw", "data/Game/Models/Player/OR_Anims/Throw.mv1", 0, 1.0f},               // 投げる / throw
+            {"down", "data/Game/Models/Player/OR_Anims/Down.mv1", 0, 1.0f},                 // 倒れる / down
+            {"getup", "data/Game/Models/Player/OR_Anims/GetUp.mv1", 0, 1.0f},               // 起き上がる / get up
+        },
+        10, //HP 10-20: average, same as the old Player(HP10〜20：ふつう。前のプレイヤーと同じ)
+        10,
+        0.8f, //Strength 0.8-1.3(筋力0.8〜1.3)
+        5,
+        1.0f, //Speed 1.0: the base(速さ1.0：基準)
+        0,
+        1.0f, //Throw at normal speed(投げはふつうの速さ)
+        28.0f / 82.0f,
+        1.0f, //Normal knockback(ふつうに吹き飛ぶ)
+    };
+
     switch(id) {
+    case NpcCharacterId::SALARYMAN:
+        return SALARYMAN;
     case NpcCharacterId::POLICE:
         return POLICE;
     case NpcCharacterId::JGSDF:

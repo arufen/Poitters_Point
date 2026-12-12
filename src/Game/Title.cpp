@@ -124,6 +124,8 @@ void Title::Update()
         if(fadeAlpha_ >= 255.0f) {
             fadeAlpha_ = 255.0f;
             // 完全暗転したらメインメニューへ遷移
+            // シーンはキャッシュされるので、古いものを先に解放して最初から始める（メニュー→タイトル→メニューの時のため）
+            Scene::ReleaseScene(Scene::GetScene<MainMenu>());
             Scene::Change(Scene::GetScene<MainMenu>());
         }
         break;
