@@ -33,6 +33,16 @@ void DrawOutlined(int cx, int y, const char* text, unsigned int color)
                 DrawString(x + dx, y + dy, text, GetColor(0, 0, 0));
     DrawString(x, y, text, color);
 }
+
+//[ADD] true with the given chance 0.0-1.0([追加] 0.0〜1.0の確率でtrue)
+bool Roll(float chance)
+{
+    if(chance <= 0.0f)
+        return false;
+    if(chance >= 1.0f)
+        return true;
+    return GetRand(999) < (int)(chance * 1000.0f);
+}
 }    // namespace
 
 void ComponentCatchGuard::Init()
@@ -118,14 +128,28 @@ ComponentCatchGuard::Result ComponentCatchGuard::TryBlock(const PoittersPoint::I
     if(cooldownTimer_ > 0.0f)
         return Result::None;
 
+    tryCount_++;
+
     const float3 vel = pickup.GetVelocity();
     if(!IsFromFront(vel))
         return Result::None;
 
-    const Object* thrower = pickup.GetThrower();
+    frontCount_++;
 
-    //1. CATCH: free hands and not too heavy(1. キャッチ：手が空いていて、重すぎない)
-    if(HandsFree() && item->GetWeight() <= catchMaxWeight_) {
+    //[CHANGE] Hands busy (carrying / lifting / throwing) = no catch AND no guard, a normal hit.
+    //Before: busy hands always guarded, so the police almost never got hit while holding something
+    //([変更] 手がふさがっている(運び中・持ち上げ中・投げ中)＝キャッチもガードもできず、普通に当たる。
+    // 前：手がふさがっていると必ずガードになり、物を持っている警察官にほとんど当たらなかった)
+    if(!HandsFree()) {
+        busyCount_++;
+        return Result::None;
+    }
+
+    const Object* thrower = pickup.GetThrower();
+    auto          action  = GetOwner()->GetComponent<ComponentNpcAction>();
+
+    //1. CATCH: not too heavy, and [ADD] the catch chance(1. キャッチ：重すぎず、[追加] キャッチの確率に当たった)
+    if(item->GetWeight() <= catchMaxWeight_ && Roll(catchChance_)) {
         auto trigger = GetOwner()->GetComponent<ComponentPlayerPickUpTrigger>();
         if(trigger && trigger->CatchItem(item, CATCH_HOLD_TIME)) {
             catchThrower_  = thrower;
@@ -134,12 +158,21 @@ ComponentCatchGuard::Result ComponentCatchGuard::TryBlock(const PoittersPoint::I
             lastResult_    = Result::Catch;
             textTimer_     = textTime_;
             catchCount_++;
+
+            //[ADD] Take it in both hands and lift it over the head (tools/AnimMaker/make_police.py)
+            //([追加] 両手で受け止めて頭の上へ持ち上げるアニメ(tools/AnimMaker/make_police.py))
+            if(action)
+                action->PlayReaction("catch");
             return Result::Catch;
         }
     }
 
-    //2. GUARD: anything else from the front. A small push the way the item flew, no fall-down
-    //(2. ガード：前から来たそれ以外の物。物が飛んでいた方向へ少し押されるだけで、倒れない)
+    //[ADD] Guard chance missed: a normal hit([追加] ガードの確率に外れた：普通に当たる)
+    if(!Roll(guardChance_))
+        return Result::None;
+
+    //2. GUARD: free hands but not caught (chance missed, or too heavy to catch). A small push the way the item flew, no fall-down
+    //(2. ガード：手は空いているがキャッチしなかった(確率に外れた・重すぎる)。物が飛んでいた方向へ少し押されるだけで、倒れない)
     float3 dir = {(float)vel.x, 0.0f, (float)vel.z};
     if((float)length(dir) > 0.001f)
         dir = normalize(dir);
@@ -149,6 +182,11 @@ ComponentCatchGuard::Result ComponentCatchGuard::TryBlock(const PoittersPoint::I
     lastResult_    = Result::Guard;
     textTimer_     = textTime_;
     guardCount_++;
+
+    //[ADD] Forearms up in front of the face, a small recoil (tools/AnimMaker/make_police.py)
+    //([追加] 前腕を顔の前に上げて防ぎ、少しのけぞるアニメ(tools/AnimMaker/make_police.py))
+    if(action)
+        action->PlayReaction("guard");
     return Result::Guard;
 }
 
@@ -156,6 +194,14 @@ int ComponentCatchGuard::GetGuardDamage(int damage) const
 {
     int dmg = (int)((float)damage * guardDamageScale_);
     return dmg < 0 ? 0 : dmg;
+}
+
+//[ADD]
+ComponentCatchGuardPtr ComponentCatchGuard::SetChance(float catchChance, float guardChance)
+{
+    catchChance_ = catchChance;
+    guardChance_ = guardChance;
+    return std::dynamic_pointer_cast<ComponentCatchGuard>(shared_from_this());
 }
 
 bool ComponentCatchGuard::TakeCatch(const Object*& outThrower)
@@ -252,7 +298,10 @@ void ComponentCatchGuard::GUI()
             if(ImGui::Checkbox(u8"有効", &enable))
                 SetStatus(StatusBit::Enable, enable);
 
+            ImGui::Text("Hit: %d  Front: %d  Busy hands: %d", tryCount_, frontCount_, busyCount_);
             ImGui::Text("Catch: %d  Guard: %d", catchCount_, guardCount_);
+            ImGui::DragFloat(u8"キャッチ確率(Catch chance)", &catchChance_, 0.01f, 0.0f, 1.0f);
+            ImGui::DragFloat(u8"ガード確率(Guard chance)", &guardChance_, 0.01f, 0.0f, 1.0f);
             ImGui::Text(cooldownTimer_ > 0.0f ? "Cooldown %.2f s" : "Ready", cooldownTimer_);
             ImGui::DragFloat(u8"前の角度(Front deg)", &frontAngleDeg_, 1.0f, 0.0f, 180.0f);
             ImGui::DragFloat(u8"キャッチできる重さ(Catch max weight)", &catchMaxWeight_, 0.05f, 0.0f, 10.0f);

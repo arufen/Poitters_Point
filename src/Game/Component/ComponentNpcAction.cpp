@@ -14,11 +14,20 @@ void ComponentNpcAction::Init()
     throwTimer_      = 0.0f;
     throwReleased_   = false;
     liftAnimStarted_ = false;
+    reactionTimer_   = 0.0f;
 }
 
 void ComponentNpcAction::Update()
 {
     Super::Update();
+
+    //[ADD] Count down the reaction animation. When it ends, the next Move()/Stop() picks idle/run/carry again
+    //([追加] 反応アニメの残り時間を減らす。終わったら次のMove()/Stop()がまたidle/run/carryを選ぶ)
+    if(reactionTimer_ > 0.0f) {
+        reactionTimer_ -= GetDeltaTime();
+        if(reactionTimer_ < 0.0f)
+            reactionTimer_ = 0.0f;
+    }
 
     //Throw in progress: let go of the item at the release moment, then wait for the animation to end
     //Same as Player::Update(投げの途中：離す瞬間に物を離し、アニメが終わるまで待つ。Player::Updateと同じ)
@@ -82,8 +91,10 @@ bool ComponentNpcAction::IsFacing(const float3& dir) const
 
 bool ComponentNpcAction::StartThrow()
 {
+    //[CHANGE] Also not during a reaction (e.g. the catch animation): the AI just tries again next frame
+    //([変更] 反応中(例：キャッチのアニメ)も投げない。AIは次のフレームでまた試す)
     auto trigger = GetOwner()->GetComponent<ComponentPlayerPickUpTrigger>();
-    if(!trigger || !trigger->HasItem() || trigger->IsLifting() || IsThrowing())
+    if(!trigger || !trigger->HasItem() || trigger->IsLifting() || IsThrowing() || IsReacting())
         return false;
 
     auto mdl = GetOwner()->GetComponent<ComponentModel>();
@@ -115,19 +126,44 @@ bool ComponentNpcAction::StartThrow()
 
 bool ComponentNpcAction::IsBusy() const
 {
-    if(IsThrowing())
+    if(IsThrowing() || IsReacting())
         return true;
 
     auto trigger = GetOwner()->GetComponent<ComponentPlayerPickUpTrigger>();
     return trigger && trigger->IsLifting();
 }
 
+//[ADD]
+bool ComponentNpcAction::PlayReaction(std::string_view name, float speed)
+{
+    auto mdl = GetOwner()->GetComponent<ComponentModel>();
+    if(!mdl)
+        return false;
+
+    //Not in this character's animation list = nothing to play (GetAnimationTotalTime gives 0)
+    //(このキャラのアニメ一覧に無い＝再生する物がない(GetAnimationTotalTimeが0を返す))
+    float native = mdl->GetAnimationTotalTime(name);
+    if(native <= 0.0f || speed <= 0.01f)
+        return false;
+
+    //Real length from the frame count and speed, same as the throw(本当の長さをフレーム数と速さから出す。投げと同じ)
+    reactionTimer_ = native / (ANIM_FPS * speed);
+    reactionName_  = name;
+
+    //Short blend: the guard/catch has to show up right at the hit(短いブレンド：ガード・キャッチは当たった瞬間に見えないといけない)
+    mdl->SetAnimationSpeed(name, speed);
+    mdl->PlayAnimation(name, false, 0.08f, 0.0f);
+    return true;
+}
+
 void ComponentNpcAction::Freeze()
 {
     //Getting hit cancels the throw (the item was already dropped)(当たったら投げを取り消す(物はもう落としている))
+    //[ADD] and the guard/catch reaction([追加] ガード・キャッチの反応も取り消す)
     throwTimer_      = 0.0f;
     throwReleased_   = false;
     liftAnimStarted_ = false;
+    reactionTimer_   = 0.0f;
 
     //The down/getup animation owns the model now. Do not play idle over it(down/getupのアニメがモデルを動かしている。上からidleを再生しない)
     if(auto knock = GetOwner()->GetComponent<ComponentKnockdown>(); knock && knock->IsPlayingKnockAnimation())
@@ -151,7 +187,8 @@ void ComponentNpcAction::PlayStateAnimation(bool moving)
         return;
 
     //Throwing: the throw animation is already playing, keep it(投げ中：投げアニメがもう流れているので、そのまま)
-    if(IsThrowing())
+    //[ADD] Same for a guard/catch reaction([追加] ガード・キャッチの反応中も同じ)
+    if(IsThrowing() || IsReacting())
         return;
 
     auto trigger = GetOwner()->GetComponent<ComponentPlayerPickUpTrigger>();
@@ -212,6 +249,10 @@ void ComponentNpcAction::GUI()
                 SetStatus(StatusBit::Enable, enable);
 
             ImGui::Text(IsThrowing() ? "Throwing %.2f / %.2f s" : "Not throwing", throwTimer_, throwAnimTime_);
+            if(IsReacting())    //[ADD]([追加])
+                ImGui::Text("Reaction: %s %.2f s", reactionName_.c_str(), reactionTimer_);
+            else
+                ImGui::Text("Reaction: none");
             ImGui::DragFloat(u8"投げアニメの速さ(Throw speed)", &throwAnimSpeed_, 0.05f, 0.1f, 5.0f);
             ImGui::DragFloat(u8"離す瞬間(Release 0-1)", &throwReleaseRatio_, 0.01f, 0.0f, 1.0f);
             ImGui::DragFloat(u8"回転の速さ(Turn speed)", &rotateSpeed_, 1.0f, 1.0f, 90.0f);

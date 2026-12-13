@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <Game/Component/ComponentStateIdleWalk.h>
 #include <Game/Component/ComponentCharacterStats.h>
+#include <Game/Component/ComponentKnockdown.h>
 
 void ComponentStateIdleWalk::Init()
 {
@@ -14,6 +15,15 @@ void ComponentStateIdleWalk::Update()
     // オーナー(自分がAddComponentされたObject)を取得します
     // 処理されるときは必ずOwnerは存在しますので基本的にnullptrチェックは必要ありません
     auto owner = GetOwner();
+
+    //[FIX] While knocked down (or playing down/getup), do not move and do not play idle/walk.
+    //Getting hit starts "down" in the middle of the frame, and this component can update BEFORE Player::Update()
+    //turns it off. Standing still, it then played "idle" over "down", so the Player stayed standing with "DOWN!" above the head
+    //([修正] ダウン中(down/getupの再生中も)は動かず、idle/walkも再生しない。
+    // 当たるとフレームの途中で「down」が始まり、このコンポーネントはPlayer::Update()がオフにする「前」に更新されることがある。
+    // 止まっていると「down」の上に「idle」を再生してしまい、頭の上に「DOWN!」が出たままプレイヤーが立っていた)
+    if(auto knock = owner->GetComponent<ComponentKnockdown>(); knock && (knock->IsDown() || knock->IsPlayingKnockAnimation()))
+        return;
 
     // 移動方向
     float3 dir{0, 0, 0};

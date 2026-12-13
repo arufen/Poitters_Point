@@ -3,18 +3,24 @@
 //! @brief	[ADD] cha0003 警察官(POLICE): catch or guard items thrown at this character
 //!         ([追加] cha0003 警察官(POLICE)：投げられた物をキャッチ・ガードする)
 //!
-//! Item::OnHit asks this component first, before the damage. Only items coming from the FRONT can be stopped:
-//!   - CATCH : hands are free -> the item goes into the hands, no damage. The NPC throws it right back at the thrower
-//!   - GUARD : hands are busy (carrying / lifting / throwing) or the item is too heavy to catch
-//!             -> much less damage, no fall-down, only a small push back
-//!   - from the side/back, while down or after K.O. -> a normal hit
-//! The front is wide (FRONT_ANGLE), so it is "easy to catch/guard" as the task list says.
-//! (Item::OnHitはダメージの前にまずこのコンポーネントに聞く。止められるのは「前」から来た物だけ：
-//!   - キャッチ：手が空いている → 物が手の中に入る。ダメージなし。NPCは投げた相手にすぐ投げ返す
-//!   - ガード  ：手がふさがっている(運び中・持ち上げ中・投げ中)か、重すぎてキャッチできない
-//!               → ダメージが大きく減る。倒れない。少し後ろに押されるだけ
-//!   - 横・後ろから、ダウン中、K.O.後 → 普通に当たる
-//!  前の範囲は広い(FRONT_ANGLE)ので、タスクリストのとおり「キャッチ・ガードしやすい」)
+//! Item::OnHit asks this component first, before the damage. Only items coming from the FRONT, and
+//! [CHANGE] only while the hands are FREE, can be stopped:
+//!   - CATCH : catch chance hit and not too heavy -> the item goes into the hands, no damage.
+//!             The NPC plays "catch" and throws it right back at the thrower
+//!   - GUARD : not caught (chance missed or too heavy), then the guard chance hit
+//!             -> much less damage, no fall-down, only a small push back. The NPC plays "guard"
+//!   - hands busy (carrying / lifting / throwing), from the side/back, while down or after K.O.,
+//!     or both chances missed -> a normal hit
+//! The front is wide (FRONT_ANGLE), so it is "easy to catch" as the task list says.
+//! (Item::OnHitはダメージの前にまずこのコンポーネントに聞く。止められるのは「前」から来た物だけで、
+//!  [変更] しかも手が「空いている」時だけ：
+//!   - キャッチ：キャッチの確率に当たり、重すぎない → 物が手の中に入る。ダメージなし。
+//!               NPCは「catch」を再生して、投げた相手にすぐ投げ返す
+//!   - ガード  ：キャッチしなかった(確率に外れた・重すぎる)うえで、ガードの確率に当たった
+//!               → ダメージが大きく減る。倒れない。少し後ろに押されるだけ。NPCは「guard」を再生する
+//!   - 手がふさがっている(運び中・持ち上げ中・投げ中)、横・後ろから、ダウン中、K.O.後、
+//!     両方の確率に外れた → 普通に当たる
+//!  前の範囲は広い(FRONT_ANGLE)ので、タスクリストのとおり「キャッチしやすい」)
 //---------------------------------------------------------------------------
 #pragma once
 #include <System/Scene.h>
@@ -57,6 +63,12 @@ public:
     //Damage after a guard (rounded down, can be 0)(ガードした後のダメージ(切り捨て。0もある))
     int GetGuardDamage(int damage) const;
 
+    //[ADD] Chances 0.0-1.0 (1.0 = always, the first version). catchChance is tried first, guardChance only when
+    //the catch did not happen. When both fail it is a normal hit. Chainable
+    //([追加] 確率0.0〜1.0(1.0＝必ず。最初の版と同じ)。先にcatchChanceを試し、キャッチしなかった時だけguardChanceを試す。
+    // 両方外れたら普通に当たる。つなげて呼べる)
+    ComponentCatchGuardPtr SetChance(float catchChance, float guardChance);
+
     //The AI asks this every frame: true once after a new catch, and outThrower = who threw the item (can be nullptr).
     //Only compare outThrower with live objects, never use it as a pointer
     //(AIが毎フレーム聞く：新しくキャッチした後に1回だけtrue。outThrower＝その物を投げた人(nullptrもある)。
@@ -68,6 +80,12 @@ public:
     //([追加] AIが毎フレーム聞く：今、投げられた物がこちらへ飛んできているか？outDir＝自分からその物への水平な方向。
     // AIはその方へ振り向くので、物が「前」から来てキャッチ・ガードできる)
     bool FindIncomingItem(float3& outDir) const;
+
+    //Hands are free: not carrying, not lifting, not in a throw animation. Only then can we catch or guard.
+    //[CHANGE] Public, so the AI only turns toward incoming items when it can block them
+    //(手が空いている：運んでいない・持ち上げていない・投げアニメ中でない。この時だけキャッチ・ガードできる。
+    // [変更] public：AIが「止められる時だけ」飛んでくる物の方へ振り向くように)
+    bool HandsFree() const;
 
 private:
     //Tuning (ImGui "CatchGuard")(調整用(ImGuiの「CatchGuard」))
@@ -93,14 +111,17 @@ private:
     bool          caughtNew_    = false;    //A catch the AI has not read yet(AIがまだ読んでいないキャッチ)
 
     //Count of catches/guards, only for the GUI(キャッチ・ガードの回数。GUI表示用)
+    float catchChance_ = 1.0f;    //[ADD] Chance to catch a front hit([追加] 前からの物をキャッチする確率)
+    float guardChance_ = 1.0f;    //[ADD] Chance to guard when not caught([追加] キャッチしなかった時にガードする確率)
+
+    int tryCount_   = 0;    //[ADD] Hits that asked TryBlock(), only for the GUI([追加] TryBlock()が呼ばれた回数。GUI表示用)
+    int frontCount_ = 0;    //[ADD] Of those, how many came from the front([追加] そのうち前から来た回数)
+    int busyCount_  = 0;    //[ADD] Of those, how many hit while the hands were busy (= normal hits)([追加] そのうち手がふさがっていた回数(＝普通に当たった))
     int catchCount_ = 0;
     int guardCount_ = 0;
 
     //True if the item flies toward our front(物が自分の前から飛んできているか)
     bool IsFromFront(const float3& itemVelocity) const;
-
-    //Hands are free: not carrying, not lifting, not in a throw animation(手が空いている：運んでいない・持ち上げていない・投げアニメ中でない)
-    bool HandsFree() const;
 
     //--------------------------------------------------------------------
     //! @name Cereal処理
