@@ -64,6 +64,12 @@ struct NpcCharacterDef
     //[ADD] Chances 0.0-1.0 for catchGuard. 1.0 = always (the first version)([追加] catchGuardの確率0.0〜1.0。1.0＝必ず(最初の版))
     float catchChance = 1.0f;    //Catch into the hands(手の中にキャッチ)
     float guardChance = 1.0f;    //Guard when not caught(キャッチしなかった時にガード)
+
+    //[ADD] cha0004 JGSDF: throw power. 1.0 = normal([追加] cha0004 軍隊：投げの力。1.0＝普通)
+    //Note: comes after catchChance / guardChance, so a character that sets throwPower must also write those two
+    //(注意：catchChance / guardChance の後ろなので、throwPowerを書くキャラはその2つも書くこと)
+    float throwPower = 1.0f;    //Throw distance x this(投げる距離×これ)
+    float hitPower   = 1.0f;    //Damage and knockback of our throws x this(自分が投げた物のダメージ・ふっとび×これ)
 };
 
 //The data of one character(1キャラのデータ)
@@ -150,10 +156,10 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
 
     //-----------------------------------------------------------------------
     //[ADD] cha0004 軍隊(JGSDF): lifts big objects (big rocks) fast and throws very far, but moves slowly
-    //For now: very strong (fast lifting) and slow. Throwing "very far" is NOT made yet (a later task for this character)
+    //Very strong (fast lifting) and slow. [ADD] Throws very far (throwPower) and hits very hard (hitPower)
     //Only Idle exists for JGSDF, so it walks with the Salaryman's Walking
     //([追加] cha0004 軍隊(JGSDF)：大型オブジェクト(大岩など)を高速で持ち上げ、超遠くまで投げられる。移動速度は遅め
-    // 今は：とても力持ち(持ち上げが速い)で遅い。「超遠くまで投げる」はまだ作っていない(このキャラの今後の作業)
+    // とても力持ち(持ち上げが速い)で遅い。[追加] 超遠くまで投げ(throwPower)、当たると威力が絶大(hitPower)
     // JGSDFにはIdleしかないので、サラリーマンのWalkingで歩く)
     //-----------------------------------------------------------------------
     static const NpcCharacterDef JGSDF = {
@@ -180,6 +186,11 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
         1.2f,
         28.0f / 82.0f,
         0.8f, //A bit hard to blow away(少し吹き飛びにくい)
+        false, //No catch/guard(キャッチ・ガードなし)
+        1.0f, //catchChance (not used)(catchChance（使わない）)
+        1.0f, //guardChance (not used)(guardChance（使わない）)
+        1.8f, //[ADD] Throws 1.8x as far: "very far"([追加] 1.8倍遠くへ投げる：「超遠く」)
+        1.5f, //[ADD] Direct hit: damage and knockback x1.5([追加] 直撃時のダメージとふっとびが1.5倍)
     };
 
     //-----------------------------------------------------------------------

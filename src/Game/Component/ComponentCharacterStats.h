@@ -26,6 +26,10 @@ public:
     //Move speed per frame(1フレームの移動量)
     ComponentCharacterStatsPtr SetSpeed(float speed);
 
+    //[ADD] cha0004 JGSDF: throw distance x throwPower, damage and knockback x hitPower. 1.0 = normal
+    //([追加] cha0004 軍隊：投げる距離×throwPower、ダメージとふっとび×hitPower。1.0＝普通)
+    ComponentCharacterStatsPtr SetThrowPower(float throwPower, float hitPower);
+
     //Give damage. Returns true if HP really went down(ダメージを与える。HPが実際に減ったらtrue)
     bool TakeDamage(int damage);
 
@@ -42,6 +46,8 @@ public:
     float GetHPRatio() const { return maxHp_ > 0 ? (float)hp_ / (float)maxHp_ : 0.0f; }
     bool  IsDead() const { return hp_ <= 0; }
     float GetStrength() const { return strength_; }
+    float GetThrowPower() const { return throwPower_; }    //[ADD] Throw distance x this([追加] 投げる距離×これ)
+    float GetHitPower() const { return hitPower_; }        //[ADD] Damage/knockback of our throws x this([追加] 自分が投げた物のダメージ・ふっとび×これ)
     //Move speed with the speed buff included(スピードバフを含めた移動速度)
     float GetSpeed() const { return speed_ * GetSpeedMultiplier(); }
 
@@ -62,6 +68,10 @@ private:
     int   maxHp_    = 15;      //Max HP(最大HP)
     float strength_ = 1.0f;    //Strength(筋力)
     float speed_    = 1.0f;    //Move speed(移動速度)
+
+    //[ADD] Not saved, set from NpcCharacterDef every match([追加] 保存しない。試合ごとにNpcCharacterDefから入る)
+    float throwPower_ = 1.0f;    //Throw distance x this(投げる距離×これ)
+    float hitPower_   = 1.0f;    //Damage/knockback of our throws x this(自分が投げた物のダメージ・ふっとび×これ)
 
     float liftTimeScale_ = 0.3f;    //Bigger = lifting takes longer(大きいほど持ち上げに時間がかかる)
     float maxLiftTime_   = 3.5f;    //Longest lift time in seconds(持ち上げ時間の最大秒数)
