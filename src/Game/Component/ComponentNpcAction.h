@@ -11,6 +11,7 @@
 //!   - throwing  : "throw", the item leaves the hand at the arm-swing moment, then the animation finishes
 //!   - free hands: "run" while moving, "idle" while standing
 //!   - knocked down: ComponentKnockdown plays "down"/"getup", and this component does not play over it
+//!   - [ADD] reaction: "guard" / "catch" (cha0003 POLICE) play once to the end. Nothing plays over them, and the body is busy
 //! (AI(Npc.cpp)は「何をするか」だけ決める：「あそこへ走る」「止まる」「今投げる」。
 //!  このコンポーネントは「どう見えるか」を決める：どのアニメを、どの速さで、いつ物を手から離すか。
 //!  プレイヤー(Player.cpp)と同じルールなので、NPCもプレイヤーと同じように持ち上げ・運び・投げる：
@@ -18,7 +19,8 @@
 //!   - 持っている：動いている時は「carryWalk」、立っている時は「carryHold」
 //!   - 投げ      ：「throw」。腕を振った瞬間に物が手から離れ、アニメを最後まで再生する
 //!   - 手ぶら    ：動いている時は「run」、立っている時は「idle」
-//!   - ダウン中  ：ComponentKnockdownが「down」/「getup」を再生するので、このコンポーネントは上から再生しない)
+//!   - ダウン中  ：ComponentKnockdownが「down」/「getup」を再生するので、このコンポーネントは上から再生しない
+//!   - [追加] 反応：「guard」/「catch」(cha0003 POLICE)は最後まで1回再生する。上から別のアニメを再生せず、体はふさがっている)
 //---------------------------------------------------------------------------
 #pragma once
 #include <System/Scene.h>
@@ -60,8 +62,18 @@ public:
     //True from StartThrow() until the throw animation is finished(StartThrow()から投げアニメが終わるまでtrue)
     bool IsThrowing() const { return throwTimer_ > 0.0f; }
 
-    //Lifting or throwing: the body is busy and can not walk(持ち上げ中か投げ中：体がふさがっていて歩けない)
+    //Lifting, throwing or [ADD] a reaction: the body is busy and can not walk
+    //(持ち上げ中・投げ中・[追加] 反応中：体がふさがっていて歩けない)
     bool IsBusy() const;
+
+    //[ADD] Play a one-shot reaction animation (e.g. "guard", "catch") to the end. Until it ends: no walking, no throwing,
+    //and idle/run/carry do not play over it. Returns false if this character has no animation with that name
+    //([追加] 1回だけの反応アニメ(例：「guard」「catch」)を最後まで再生する。終わるまで：歩かない・投げない、
+    // idle/run/carryを上から再生しない。このキャラにその名前のアニメが無ければfalse)
+    bool PlayReaction(std::string_view name, float speed = 1.0f);
+
+    //[ADD] True while a reaction animation is playing([追加] 反応アニメの再生中ならtrue)
+    bool IsReacting() const { return reactionTimer_ > 0.0f; }
 
     //Can not act (countdown, knocked down, K.O., match over): cancel the throw and stand still.
     //While the down/getup animation is playing, the model is left alone
@@ -95,6 +107,10 @@ private:
     float minLiftAnimSpeed_ = 0.30f;
     float maxLiftAnimSpeed_ = 4.00f;
     bool  liftAnimStarted_  = false;    //carryStart speed already set for this lift(この持ち上げでcarryStartの速さはもう決めた)
+
+    //[ADD] Reaction (guard / catch)([追加] 反応(ガード・キャッチ))
+    float       reactionTimer_ = 0.0f;    //Seconds left of the reaction animation. 0 = none(反応アニメの残り秒数。0＝なし)
+    std::string reactionName_;            //For the GUI(GUI表示用)
 
     //--------------------------------------------------------------------
     //! @name Cereal処理
