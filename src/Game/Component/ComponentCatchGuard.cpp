@@ -136,10 +136,20 @@ ComponentCatchGuard::Result ComponentCatchGuard::TryBlock(const PoittersPoint::I
 
     frontCount_++;
 
-    const Object* thrower = pickup.GetThrower();
+    //[CHANGE] Hands busy (carrying / lifting / throwing) = no catch AND no guard, a normal hit.
+    //Before: busy hands always guarded, so the police almost never got hit while holding something
+    //([変更] 手がふさがっている(運び中・持ち上げ中・投げ中)＝キャッチもガードもできず、普通に当たる。
+    // 前：手がふさがっていると必ずガードになり、物を持っている警察官にほとんど当たらなかった)
+    if(!HandsFree()) {
+        busyCount_++;
+        return Result::None;
+    }
 
-    //1. CATCH: free hands, not too heavy, and [ADD] the catch chance(1. キャッチ：手が空いていて、重すぎず、[追加] キャッチの確率に当たった)
-    if(HandsFree() && item->GetWeight() <= catchMaxWeight_ && Roll(catchChance_)) {
+    const Object* thrower = pickup.GetThrower();
+    auto          action  = GetOwner()->GetComponent<ComponentNpcAction>();
+
+    //1. CATCH: not too heavy, and [ADD] the catch chance(1. キャッチ：重すぎず、[追加] キャッチの確率に当たった)
+    if(item->GetWeight() <= catchMaxWeight_ && Roll(catchChance_)) {
         auto trigger = GetOwner()->GetComponent<ComponentPlayerPickUpTrigger>();
         if(trigger && trigger->CatchItem(item, CATCH_HOLD_TIME)) {
             catchThrower_  = thrower;
@@ -148,6 +158,11 @@ ComponentCatchGuard::Result ComponentCatchGuard::TryBlock(const PoittersPoint::I
             lastResult_    = Result::Catch;
             textTimer_     = textTime_;
             catchCount_++;
+
+            //[ADD] Take it in both hands and lift it over the head (tools/AnimMaker/make_police.py)
+            //([追加] 両手で受け止めて頭の上へ持ち上げるアニメ(tools/AnimMaker/make_police.py))
+            if(action)
+                action->PlayReaction("catch");
             return Result::Catch;
         }
     }
@@ -156,8 +171,8 @@ ComponentCatchGuard::Result ComponentCatchGuard::TryBlock(const PoittersPoint::I
     if(!Roll(guardChance_))
         return Result::None;
 
-    //2. GUARD: anything else from the front. A small push the way the item flew, no fall-down
-    //(2. ガード：前から来たそれ以外の物。物が飛んでいた方向へ少し押されるだけで、倒れない)
+    //2. GUARD: free hands but not caught (chance missed, or too heavy to catch). A small push the way the item flew, no fall-down
+    //(2. ガード：手は空いているがキャッチしなかった(確率に外れた・重すぎる)。物が飛んでいた方向へ少し押されるだけで、倒れない)
     float3 dir = {(float)vel.x, 0.0f, (float)vel.z};
     if((float)length(dir) > 0.001f)
         dir = normalize(dir);
@@ -167,6 +182,11 @@ ComponentCatchGuard::Result ComponentCatchGuard::TryBlock(const PoittersPoint::I
     lastResult_    = Result::Guard;
     textTimer_     = textTime_;
     guardCount_++;
+
+    //[ADD] Forearms up in front of the face, a small recoil (tools/AnimMaker/make_police.py)
+    //([追加] 前腕を顔の前に上げて防ぎ、少しのけぞるアニメ(tools/AnimMaker/make_police.py))
+    if(action)
+        action->PlayReaction("guard");
     return Result::Guard;
 }
 
@@ -278,7 +298,7 @@ void ComponentCatchGuard::GUI()
             if(ImGui::Checkbox(u8"有効", &enable))
                 SetStatus(StatusBit::Enable, enable);
 
-            ImGui::Text("Hit: %d  Front: %d", tryCount_, frontCount_);
+            ImGui::Text("Hit: %d  Front: %d  Busy hands: %d", tryCount_, frontCount_, busyCount_);
             ImGui::Text("Catch: %d  Guard: %d", catchCount_, guardCount_);
             ImGui::DragFloat(u8"キャッチ確率(Catch chance)", &catchChance_, 0.01f, 0.0f, 1.0f);
             ImGui::DragFloat(u8"ガード確率(Guard chance)", &guardChance_, 0.01f, 0.0f, 1.0f);

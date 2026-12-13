@@ -133,17 +133,27 @@ void Npc::Update()
         if(guard->TakeCatch(thrower))
             StartCounterThrow(thrower);
 
-        //[ADD] Something is flying at us: stop and turn to face it, so it comes from the front.
-        //Free hands -> it will be caught, busy hands -> guarded. Not during the throw animation (do not cancel our own throw)
-        //([追加] 何かがこちらへ飛んできている：止まってその方を向く。そうすれば物は「前」から来る。
-        // 手が空いていればキャッチ、ふさがっていればガードになる。投げアニメ中はやらない(自分の投げを止めない))
-        auto   action = GetComponent<ComponentNpcAction>();
+        //[ADD] Something is flying at us: stop and turn to face it, so it comes from the front and can be caught/guarded.
+        //[CHANGE] Only with free hands. Carrying, lifting or throwing = we can not block it anyway, so keep doing our job
+        //(this also keeps our own throw from being cancelled)
+        //([追加] 何かがこちらへ飛んできている：止まってその方を向く。そうすれば物は「前」から来て、キャッチ・ガードできる。
+        // [変更] 手が空いている時だけ。運び中・持ち上げ中・投げ中はどうせ止められないので、そのまま自分の動きを続ける
+        // (自分の投げを止めないのもこれで守られる))
         float3 toItem;
-        if(!(action && action->IsThrowing()) && guard->FindIncomingItem(toItem)) {
+        if(guard->HandsFree() && guard->FindIncomingItem(toItem)) {
             StopMove();
             FaceTowards(toItem);
             return;
         }
+    }
+
+    //[ADD] A guard/catch reaction is playing: stand still until it ends. No picking up, no aiming yet
+    //(the counter throw after a catch starts right after the catch animation)
+    //([追加] ガード・キャッチの反応アニメ中：終わるまで立ち止まる。まだ拾わないし、ねらわない
+    // (キャッチ後の投げ返しは、キャッチのアニメが終わってすぐ始まる))
+    if(auto action = GetComponent<ComponentNpcAction>(); action && action->IsReacting()) {
+        StopMove();
+        return;
     }
 
     switch(state_) {
