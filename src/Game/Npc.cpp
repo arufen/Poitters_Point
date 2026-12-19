@@ -86,6 +86,7 @@ void Npc::ApplyCharacter(NpcCharacterId id)
         ->SetStrength(def.strengthMin + GetRand(def.strengthSteps) * 0.1f)
         ->SetSpeed(def.speedMin + GetRand(def.speedSteps) * 0.05f);
     stats->SetThrowPower(def.throwPower, def.hitPower);    //[ADD] cha0004 JGSDF: throws far and hard([追加] cha0004 軍隊：遠く・強く投げる)
+    stats->SetItemSkill(def.itemSkill);                    //[ADD] cha0005 BANK: good with items([追加] cha0005 銀行員：アイテムの扱いがうまい)
 
     //Getting hit: slide back, drop the item, play down/getup. Light characters are blown further
     //(当たった時：後ろに滑って、物を落とし、down/getupを再生。軽いキャラは遠くへ飛ぶ)

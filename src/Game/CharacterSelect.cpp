@@ -59,10 +59,9 @@ const RosterEntry ROSTER[] = {
     { NpcCharacterId::JGSDF,     true,  "cha0004", "JGSDF",     u8"軍隊",         u8"パワー型",
       u8"力持ちで、重い物もすばやく持ち上げる。そのぶん移動は遅め。",
       "JGSDF.png",     0x96AA50 },
-    { NpcCharacterId::Count,     false, "cha0005", "BANK",      u8"銀行員",       "???",
-      u8"現在準備中のキャラクターです。登場をお楽しみに！",
-      "Bank.png",      0xFFC83C,
-      "data/Game/Models/Enemy/BANK/Bank.mv1", "data/Game/Models/Enemy/BANK/Anims/Idle.mv1" },
+    { NpcCharacterId::BANK,      true,  "cha0005", "BANK",      u8"銀行員",       u8"テクニック型",
+      u8"投げと体力は控えめ。アイテムの効果が大きく、チェストやTNTも上手に扱う。",
+      "Bank.png",      0xFFC83C },
 };
 // clang-format on
 

@@ -181,6 +181,7 @@ void Player::ApplyCharacter(NpcCharacterId id)
         ->SetStrength(def.strengthMin + GetRand(def.strengthSteps) * 0.1f)
         ->SetSpeed(def.speedMin + GetRand(def.speedSteps) * 0.05f);
     stats->SetThrowPower(def.throwPower, def.hitPower);    //[ADD] cha0004 JGSDF: throws far and hard([追加] cha0004 軍隊：遠く・強く投げる)
+    stats->SetItemSkill(def.itemSkill);                    //[ADD] cha0005 BANK: good with items([追加] cha0005 銀行員：アイテムの扱いがうまい)
 
     //The player walks with ComponentStateIdleWalk, so its speed is copied there every frame in Update()
     //(プレイヤーはComponentStateIdleWalkで歩くので、速さはUpdate()で毎フレームそこへ写す)

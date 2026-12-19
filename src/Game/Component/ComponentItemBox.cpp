@@ -55,8 +55,20 @@ void ComponentItemBox::ApplyBlastDamage(const float3& center)
     if(blastDamage_ <= 0 || blastRadius_ <= 0.0f)
         return;
 
+    //[ADD] cha0005 BANK: someone good with items knows how to handle TNT, so their own blast does not hurt them
+    //(thrower is only compared, never used)
+    //([追加] cha0005 銀行員：アイテムの扱いがうまい人はTNTの扱いも知っているので、自分の爆風ではダメージを受けない
+    // (throwerは比べるだけで、触らない))
+    const ::Object* safeThrower = nullptr;
+    if(auto pickup = GetOwner()->GetComponent<ComponentItemPickUp>()) {
+        if(pickup->GetItemSkill() > 1.0f)
+            safeThrower = pickup->GetThrower();
+    }
+
     //Check one character: close enough and has HP -> take damage(キャラ1人を調べる：近くてHPがあればダメージ)
     auto hurt = [&](::Object* obj) {
+        if(safeThrower && obj == safeThrower)
+            return;    //[ADD] Our own TNT(自分のTNT)
         float dist = (float)length(obj->GetTranslate() - center);
         if(dist > blastRadius_)
             return;
@@ -122,6 +134,17 @@ void ComponentItemBox::Explode()
     //How many items. Spread them evenly around a circle, plus a little random, so they do not stack
     //(アイテムの数。円のまわりに均等に並べて少しランダムにする。重ならないように)
     int count = minCount_ + GetRand(maxCount_ - minCount_);
+
+    //[ADD] cha0005 BANK: thrown by someone good with items = more items inside. itemSkill 1.5 -> +2
+    //Only for boxes with items inside (Chest). TNT has 0 items, so it stays 0
+    //([追加] cha0005 銀行員：アイテムの扱いがうまい人が投げると中身が増える。itemSkill 1.5 → +2
+    // 中身がある箱(チェスト)だけ。TNTは中身0なので0のまま)
+    float itemSkill = 1.0f;
+    if(auto pickup = GetOwner()->GetComponent<ComponentItemPickUp>())
+        itemSkill = pickup->GetItemSkill();
+    if(itemSkill > 1.0f && maxCount_ > 0)
+        count += (int)((itemSkill - 1.0f) * bonusPerSkill_ + 0.5f);
+
     for(int i = 0; i < count; ++i) {
         float angle = (2.0f * ITEMBOX_PI) * ((float)i / (float)count) + RandRange(-0.3f, 0.3f);
         SpawnOneItem(center, angle);
@@ -190,6 +213,7 @@ void ComponentItemBox::GUI()
             ImGui::DragFloat(u8"最大飛行秒数", &maxFlyTime_, 0.1f, 0.5f, 20.0f);
             ImGui::DragInt(u8"中身の最小数", &minCount_, 1, 0, 20);
             ImGui::DragInt(u8"中身の最大数", &maxCount_, 1, 0, 20);
+            ImGui::DragFloat(u8"アイテムの扱いで増える中身(Bonus per item skill)", &bonusPerSkill_, 0.5f, 0.0f, 20.0f);    //[ADD] cha0005 BANK
             if(maxCount_ < minCount_)
                 maxCount_ = minCount_;
             ImGui::DragInt(u8"消費アイテム確率%", &consumableChance_, 1, 0, 100);

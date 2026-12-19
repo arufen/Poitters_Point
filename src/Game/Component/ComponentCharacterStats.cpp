@@ -61,6 +61,13 @@ ComponentCharacterStatsPtr ComponentCharacterStats::SetThrowPower(float throwPow
     return std::dynamic_pointer_cast<ComponentCharacterStats>(shared_from_this());
 }
 
+//[ADD] cha0005 BANK
+ComponentCharacterStatsPtr ComponentCharacterStats::SetItemSkill(float itemSkill)
+{
+    itemSkill_ = itemSkill > 0.1f ? itemSkill : 0.1f;
+    return std::dynamic_pointer_cast<ComponentCharacterStats>(shared_from_this());
+}
+
 bool ComponentCharacterStats::TakeDamage(int damage)
 {
     auto special = GetOwner()->GetComponent<ComponentSpecialAction>();
@@ -138,8 +145,9 @@ void ComponentCharacterStats::GUI()
             ImGui::DragInt("Max HP", &maxHp_, 1, 1, 999);
             ImGui::DragFloat(u8"筋力", &strength_, 0.05f, 0.1f, 5.0f);
             ImGui::DragFloat(u8"速度", &speed_, 0.05f, 0.0f, 10.0f);
-            ImGui::DragFloat(u8"投げる力(Throw power)", &throwPower_, 0.05f, 0.1f, 5.0f);    //[ADD]
-            ImGui::DragFloat(u8"当てる力(Hit power)", &hitPower_, 0.05f, 0.1f, 5.0f);        //[ADD]
+            ImGui::DragFloat(u8"投げる力(Throw power)", &throwPower_, 0.05f, 0.1f, 5.0f);        //[ADD]
+            ImGui::DragFloat(u8"当てる力(Hit power)", &hitPower_, 0.05f, 0.1f, 5.0f);            //[ADD]
+            ImGui::DragFloat(u8"アイテムの扱い(Item skill)", &itemSkill_, 0.05f, 0.1f, 5.0f);    //[ADD] cha0005 BANK
             ImGui::DragFloat(u8"持ち上げ時間の倍率", &liftTimeScale_, 0.01f, 0.0f, 2.0f);
             ImGui::DragFloat(u8"持ち上げ最大時間", &maxLiftTime_, 0.1f, 0.0f, 10.0f);
 
