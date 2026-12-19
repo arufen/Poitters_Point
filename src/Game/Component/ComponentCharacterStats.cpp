@@ -1,4 +1,5 @@
 ﻿#include "Game/Component/ComponentCharacterStats.h"
+#include "Game/Component/ComponentSpecialAction.h"
 
 void ComponentCharacterStats::Init()
 {
@@ -60,14 +61,30 @@ ComponentCharacterStatsPtr ComponentCharacterStats::SetThrowPower(float throwPow
     return std::dynamic_pointer_cast<ComponentCharacterStats>(shared_from_this());
 }
 
+//[ADD] cha0005 BANK
+ComponentCharacterStatsPtr ComponentCharacterStats::SetItemSkill(float itemSkill)
+{
+    itemSkill_ = itemSkill > 0.1f ? itemSkill : 0.1f;
+    return std::dynamic_pointer_cast<ComponentCharacterStats>(shared_from_this());
+}
+
 bool ComponentCharacterStats::TakeDamage(int damage)
 {
+    auto special = GetOwner()->GetComponent<ComponentSpecialAction>();
+    // 無敵状態ならダメージを無効化
+    if(special && special->IsInvincible())
+        return false;
+
     if(IsDead() || damage <= 0)
         return false;
 
     hp_ -= damage;
     if(hp_ < 0)
         hp_ = 0;
+
+    // ダメージを受けたらゲージを1秒分増加させる
+    if(special)
+        special->AddChargeSeconds(1.0f);
 
     return true;
 }
@@ -85,6 +102,12 @@ void ComponentCharacterStats::Heal(int amount)
 
 float ComponentCharacterStats::GetLiftTime(float itemWeight) const
 {
+    // CVSのスペシャル発動中はどんな重さでも即座に持ち上げる
+    if(auto special = GetOwner()->GetComponent<ComponentSpecialAction>()) {
+        if(special->IsSpeedLiftActive())
+            return 0.0f;
+    }
+
     //Never divide by a tiny number(小さい数で割らないようにする)
     //Speed buff also makes lifting faster(スピードバフ中は持ち上げも速くなる)
     float strength = (strength_ < 0.1f ? 0.1f : strength_) * GetSpeedMultiplier();
@@ -122,8 +145,9 @@ void ComponentCharacterStats::GUI()
             ImGui::DragInt("Max HP", &maxHp_, 1, 1, 999);
             ImGui::DragFloat(u8"筋力", &strength_, 0.05f, 0.1f, 5.0f);
             ImGui::DragFloat(u8"速度", &speed_, 0.05f, 0.0f, 10.0f);
-            ImGui::DragFloat(u8"投げる力(Throw power)", &throwPower_, 0.05f, 0.1f, 5.0f);    //[ADD]
-            ImGui::DragFloat(u8"当てる力(Hit power)", &hitPower_, 0.05f, 0.1f, 5.0f);        //[ADD]
+            ImGui::DragFloat(u8"投げる力(Throw power)", &throwPower_, 0.05f, 0.1f, 5.0f);        //[ADD]
+            ImGui::DragFloat(u8"当てる力(Hit power)", &hitPower_, 0.05f, 0.1f, 5.0f);            //[ADD]
+            ImGui::DragFloat(u8"アイテムの扱い(Item skill)", &itemSkill_, 0.05f, 0.1f, 5.0f);    //[ADD] cha0005 BANK
             ImGui::DragFloat(u8"持ち上げ時間の倍率", &liftTimeScale_, 0.01f, 0.0f, 2.0f);
             ImGui::DragFloat(u8"持ち上げ最大時間", &maxLiftTime_, 0.1f, 0.0f, 10.0f);
 

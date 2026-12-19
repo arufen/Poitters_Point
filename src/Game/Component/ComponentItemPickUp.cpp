@@ -468,10 +468,12 @@ void ComponentItemPickUp::OnThrow()
     // hitPowerは当たった時(ダメージ・ふっとび)のために覚えておく)
     float throwPower = 1.0f;
     hitPower_        = 1.0f;
+    itemSkill_       = 1.0f;    //[ADD] cha0005 BANK([追加] cha0005 銀行員)
     if(holder_) {
         if(auto stats = holder_->GetComponent<ComponentCharacterStats>()) {
             throwPower = stats->GetThrowPower();
             hitPower_  = stats->GetHitPower();
+            itemSkill_ = stats->GetItemSkill();
         }
     }
 

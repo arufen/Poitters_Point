@@ -47,6 +47,10 @@ public:
     //([追加] cha0004 軍隊：ダメージとふっとび×これ。投げた時の投げた人のステータスから。1.0＝普通)
     float GetHitPower() const { return hitPower_; }
 
+    //[ADD] cha0005 BANK: the thrower's item skill at throw time (Chest: more items, TNT: does not hurt the thrower). 1.0 = normal
+    //([追加] cha0005 銀行員：投げた時の投げた人のアイテムの扱い(チェスト：中身が増える、TNT：投げた人にダメージなし)。1.0＝普通)
+    float GetItemSkill() const { return itemSkill_; }
+
     //Item calls this after it hurt a character. Only one hit per throw, and it loses most sideways speed(キャラに当たってダメージを与えた後にアイテムが呼ぶ。1回の投げで1回だけ当たり、横の速度はほぼなくなる)
     void OnHitCharacter();
 
@@ -80,6 +84,7 @@ private:
     Object* holder_     = nullptr;               //!< the player holding this item(このアイテムを持っているプレイヤー)
     Object* thrower_    = nullptr;               //!< who threw it last, used to skip self-hit(最後に投げた人。自分に当たるのを防ぐために使う)
     float   hitPower_   = 1.0f;                  //!< [ADD] damage/knockback x this for this throw([追加] この投げのダメージ・ふっとび×これ)
+    float   itemSkill_  = 1.0f;                  //!< [ADD] cha0005 BANK: the thrower's item skill for this throw([追加] この投げの投げた人のアイテムの扱い)
     bool    hasHit_     = false;    //!< true after it hurt someone, so it hits once per throw(誰かにダメージを与えたらtrue。1回の投げで1回だけ当たる)
     float   throwSpeed_ = 100.0f;
     float   upBoost_    = 20.0f;

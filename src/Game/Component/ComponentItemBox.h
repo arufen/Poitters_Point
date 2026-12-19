@@ -48,6 +48,10 @@ private:
     int consumableChance_ =
         100;    //% chance each item is a consumable (apple etc.), the rest are throwables(各アイテムが消費アイテムになる確率%。残りは投げるアイテム)
 
+    //[ADD] cha0005 BANK: extra items = (thrower's itemSkill - 1.0) x this. 4 -> itemSkill 1.5 gives +2. Not saved
+    //([追加] cha0005 銀行員：増える中身＝(投げた人のitemSkill - 1.0)×これ。4なら itemSkill 1.5 で +2。保存しない)
+    float bonusPerSkill_ = 4.0f;
+
     float blastRadius_ = 0.0f;    //Blast damage range (TNT)(爆風ダメージの範囲(TNT))
     int   blastDamage_ = 0;       //Blast damage. 0 = none(爆風ダメージ。0ならなし)
 

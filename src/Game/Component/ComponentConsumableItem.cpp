@@ -76,13 +76,20 @@ bool ComponentConsumableItem::ApplyEffect(ComponentCharacterStats& stats)
             if(skipHealWhenFull_ && stats.GetHP() >= stats.GetMaxHP())
                 return false;
 
-            stats.Heal(GetItemType() == ItemType::Apple ? healApple_ : healGolden_);
+            //[CHANGE] x itemSkill (cha0005 BANK heals 1.5x). Rounded, at least the normal amount
+            //([変更] ×itemSkill(cha0005 銀行員は1.5倍回復)。四捨五入、最低でも普通の量)
+            const int baseHeal = GetItemType() == ItemType::Apple ? healApple_ : healGolden_;
+            int       heal     = (int)((float)baseHeal * stats.GetItemSkill() + 0.5f);
+            if(heal < baseHeal && stats.GetItemSkill() >= 1.0f)
+                heal = baseHeal;
+            stats.Heal(heal);
             return true;
         }
 
     case ItemType::SpeedPotion:
         //Taking another potion while it is active just refreshes the timer, it does not stack(効果中にもう1本取ると時間が戻るだけで、重ねがけはしない)
-        stats.ApplySpeedBuff(speedMultiplier_, speedDuration_);
+        //[CHANGE] Seconds x itemSkill (cha0005 BANK: the buff lasts 1.5x longer)([変更] 秒数×itemSkill(cha0005 銀行員：1.5倍長く続く))
+        stats.ApplySpeedBuff(speedMultiplier_, speedDuration_ * stats.GetItemSkill());
         return true;
     }
 
@@ -118,8 +125,10 @@ void ComponentConsumableItem::Update()
         if(fabsf(dy) > pickupHeight_)
             continue;
 
+        //[CHANGE] Range x itemSkill: cha0005 BANK picks items up from further away
+        //([変更] 距離×itemSkill：cha0005 銀行員はもっと遠くからアイテムを取れる)
         diff.y = 0.0f;    //Flat distance only(平面の距離だけ見る)
-        if((float)length(diff) > pickupRange_)
+        if((float)length(diff) > pickupRange_ * stats->GetItemSkill())
             continue;
 
         if(!ApplyEffect(*stats))

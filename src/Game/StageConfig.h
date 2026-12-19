@@ -59,7 +59,7 @@ inline constexpr ItemDef ITEM_DEFS[] = {
     { "Cobblestone", "data/Game/Models/Object/ThorwRock2.mv1",      Item::WeightType::Medium,  1.3f,  0.55f,   1.0f,      10.0f, 26.0f, -10.0f,  0.0f,  0.0f,  0.0f },
     { "IceBlock",    "data/Game/Models/Object/ThorwIce.mv1",        Item::WeightType::Medium,  1.3f,  0.55f,   1.0f,      10.0f, 26.0f, -10.0f,  0.0f,  0.0f,  0.0f },
     { "Obsidian",    "data/Game/Models/Object/Thorwobsidian.mv1",   Item::WeightType::Heavy,   2.5f,  0.75f,   1.0f,      10.0f, 26.0f, -10.0f,  0.0f,  0.0f,  0.0f },
-    { "WoodPlank",   "data/Game/Models/Test/box2.mv1",              Item::WeightType::Light,   0.7f,  0.35f,   1.0f,      10.0f, 26.0f, -10.0f,  0.0f,  0.0f,  0.0f },    //No model yet, box2 for now(モデル未完成なので仮でbox2)
+    { "WoodPlank",   "data/Game/Models/Object/ThorwWood.mv1",       Item::WeightType::Light,   0.7f,  0.35f,   1.0f,      10.0f, 26.0f, -10.0f,  0.0f,  0.0f,  0.0f },    //[CHANGE] item0001 model (was box2 for now)([変更] item0001のモデル(前は仮でbox2))
     { "Chest",       "data/Game/Models/Item/Chest.mv1",             Item::WeightType::Medium,  1.3f,  0.5f,    80.0f,     16.44f,33.24f, -2.0f,   0.0f,  90.0f,  0.0f },    //Chest model is tiny, same 0.1*80 as before. Set rotX/Y/Z to fix its facing(チェストのモデルは小さいので、前と同じ0.1×80。向きはrotX/Y/Zで直す)
     { "TNT",         "data/Game/Models/Object/ThorwTNT.mv1",        Item::WeightType::Medium,  1.3f,  0.55f,   1.0f,      10.0f, 26.0f, -10.0f,  0.0f,  0.0f,  0.0f },
 };

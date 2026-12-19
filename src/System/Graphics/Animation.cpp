@@ -288,7 +288,14 @@ AnimationModifier::~AnimationModifier()
 void AnimationModifier::update(f32 dt)
 {
     // 再生していない場合
-    if(isPlaying() == false)
+    //[FIX] Return only when nothing was ever played. Before: it also returned when the main (non-loop) animation had
+    //already reached its end, so the blend never ran. Playing an animation from its last frame (e.g. "down" when hit
+    //again while lying) then left every attached animation at DxLib's default blend rate 1.0, so an old "walk" pose was
+    //mixed in and the character looked like it kept walking instead of lying down
+    //([修正] 一度も再生していない時だけ戻る。前は、メイン(ループしない)アニメが最後まで行っていても戻っていたので、ブレンドが進まなかった。
+    // アニメを最後のフレームから再生すると(例：倒れている時にまた当たった時の「down」)、付いているアニメが全部DxLibの初期値1.0のブレンドのまま残り、
+    // 古い「walk」の姿勢が混ざって、倒れずに歩いたままのように見えていた)
+    if(contexts_[0].animation_index_ == -1)
         return;
 
     // ポーズ中の場合
@@ -403,6 +410,9 @@ void AnimationModifier::update(f32 dt)
         if(std::fabsf(c.blend_ratio_) < FLT_EPSILON) {    // == 0.0f
             detachAnimation(i);
             c.is_playing_ = false;
+            //[FIX] Forget it, so the next play() does not attach this faded-out animation again
+            //([修正] 忘れる。次のplay()で、消え終わったこのアニメをまた付けないようにする)
+            c.animation_index_ = -1;
         }
     }
 }

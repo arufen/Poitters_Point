@@ -1,6 +1,7 @@
 ﻿#include "Game/Component/ComponentPlayerPickUpTrigger.h"
 #include "Game/Component/ComponentCharacterStats.h"
 #include "Game/Component/ComponentStateIdleWalk.h"
+#include "Game/Component/ComponentSpecialAction.h"
 #include "Game/MainStage.h"
 #include <cstring>
 
@@ -42,6 +43,14 @@ void ComponentPlayerPickUpTrigger::Update()
 
     //Count down the lift time(持ち上げ時間を減らす)
     if(liftTimer_ > 0.0f) {
+        //持ち上げ中にCVSのスペシャルが発動したら即座に持ち上げ完了にする
+        if(auto special = GetOwner()->GetComponent<ComponentSpecialAction>()) {
+            if(special->IsSpeedLiftActive()) {
+                liftTimer_ = 0.0f;
+                return;
+            }
+        }
+
         liftTimer_ -= GetDeltaTime();
         if(liftTimer_ < 0.0f)
             liftTimer_ = 0.0f;
@@ -149,6 +158,12 @@ void ComponentPlayerPickUpTrigger::PickUpItem()
                 duration = liftDurationClampMin_;
             if(duration > liftDurationClampMax_)
                 duration = liftDurationClampMax_;
+
+            //CVSのスペシャル発動中は持ち上げ時間0（即時持ち上げ）にする
+            if(auto special = GetOwner()->GetComponent<ComponentSpecialAction>()) {
+                if(special->IsSpeedLiftActive())
+                    duration = 0.0f;
+            }
 
             liftTotal_ = duration;
             liftTimer_ = liftTotal_;

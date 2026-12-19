@@ -30,6 +30,10 @@ public:
     //([追加] cha0004 軍隊：投げる距離×throwPower、ダメージとふっとび×hitPower。1.0＝普通)
     ComponentCharacterStatsPtr SetThrowPower(float throwPower, float hitPower);
 
+    //[ADD] cha0005 BANK: how good at items (consumables, Chest, TNT). 1.0 = normal
+    //([追加] cha0005 銀行員：アイテム(消費アイテム・チェスト・TNT)の扱いのうまさ。1.0＝普通)
+    ComponentCharacterStatsPtr SetItemSkill(float itemSkill);
+
     //Give damage. Returns true if HP really went down(ダメージを与える。HPが実際に減ったらtrue)
     bool TakeDamage(int damage);
 
@@ -48,6 +52,7 @@ public:
     float GetStrength() const { return strength_; }
     float GetThrowPower() const { return throwPower_; }    //[ADD] Throw distance x this([追加] 投げる距離×これ)
     float GetHitPower() const { return hitPower_; }        //[ADD] Damage/knockback of our throws x this([追加] 自分が投げた物のダメージ・ふっとび×これ)
+    float GetItemSkill() const { return itemSkill_; }      //[ADD] cha0005 BANK: item handling x this([追加] cha0005 銀行員：アイテムの扱い×これ)
     //Move speed with the speed buff included(スピードバフを含めた移動速度)
     float GetSpeed() const { return speed_ * GetSpeedMultiplier(); }
 
@@ -72,6 +77,7 @@ private:
     //[ADD] Not saved, set from NpcCharacterDef every match([追加] 保存しない。試合ごとにNpcCharacterDefから入る)
     float throwPower_ = 1.0f;    //Throw distance x this(投げる距離×これ)
     float hitPower_   = 1.0f;    //Damage/knockback of our throws x this(自分が投げた物のダメージ・ふっとび×これ)
+    float itemSkill_  = 1.0f;    //[ADD] cha0005 BANK: item handling x this([追加] cha0005 銀行員：アイテムの扱い×これ)
 
     float liftTimeScale_ = 0.3f;    //Bigger = lifting takes longer(大きいほど持ち上げに時間がかかる)
     float maxLiftTime_   = 3.5f;    //Longest lift time in seconds(持ち上げ時間の最大秒数)

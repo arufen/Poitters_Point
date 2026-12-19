@@ -3,10 +3,10 @@
 //! @brief	[ADD] Data of each NPC character (model, animations, stats)
 //!         ([追加] NPCキャラクターごとのデータ(モデル・アニメ・ステータス))
 //!
-//! One entry = one character from the task list "Character" (cha0002 CVS, cha0003 POLICE, cha0004 JGSDF; cha0005 BANK later).
+//! One entry = one character from the task list "Character" (cha0002 CVS, cha0003 POLICE, cha0004 JGSDF, cha0005 BANK).
 //! To add a new NPC character: add an id to NpcCharacterId and one more "case" in GetNpcCharacterDef().
 //! The Npc class reads everything from here, so the AI code does not change.
-//! (1つのデータ＝タスクリスト「Character」の1キャラ(cha0002 CVS、cha0003 POLICE、cha0004 JGSDF。cha0005 BANKは今後)。
+//! (1つのデータ＝タスクリスト「Character」の1キャラ(cha0002 CVS、cha0003 POLICE、cha0004 JGSDF、cha0005 BANK)。
 //!  新しいNPCキャラを足す時は、NpcCharacterIdにIDを足して、GetNpcCharacterDef()に「case」を1つ足す。
 //!  Npcクラスはすべてここから読むので、AIのコードは変えなくてよい)
 //---------------------------------------------------------------------------
@@ -24,6 +24,7 @@ enum class NpcCharacterId
     CVS,          //cha0002 バイト(CVS)
     POLICE,       //cha0003 警察官(POLICE)   [ADD]([追加])
     JGSDF,        //cha0004 軍隊(JGSDF)      [ADD]([追加])
+    BANK,         //cha0005 銀行員(BANK)     [ADD]([追加])
 
     Count
 };
@@ -70,6 +71,16 @@ struct NpcCharacterDef
     //(注意：catchChance / guardChance の後ろなので、throwPowerを書くキャラはその2つも書くこと)
     float throwPower = 1.0f;    //Throw distance x this(投げる距離×これ)
     float hitPower   = 1.0f;    //Damage and knockback of our throws x this(自分が投げた物のダメージ・ふっとび×これ)
+
+    //[ADD] cha0005 BANK: how good at items and special items (Chest / TNT). 1.0 = normal
+    //  Consumables (apple, golden apple, speed potion): heal x this, potion seconds x this, pickup range x this
+    //  Chest we threw: more items inside. TNT we threw: does not hurt ourselves (only when bigger than 1.0)
+    //Note: comes after throwPower / hitPower, so a character that sets itemSkill must also write those two
+    //([追加] cha0005 銀行員：アイテムと特殊アイテム(チェスト・TNT)の扱いのうまさ。1.0＝普通
+    //  消費アイテム(リンゴ・金のリンゴ・スピードポーション)：回復量×これ、ポーションの秒数×これ、取れる距離×これ
+    //  自分が投げたチェスト：中身が増える。自分が投げたTNT：自分はダメージを受けない(1.0より大きい時だけ)
+    // 注意：throwPower / hitPower の後ろなので、itemSkillを書くキャラはその2つも書くこと)
+    float itemSkill = 1.0f;
 };
 
 //The data of one character(1キャラのデータ)
@@ -194,6 +205,50 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
     };
 
     //-----------------------------------------------------------------------
+    //[ADD] cha0005 銀行員(BANK): low throw speed and low base stamina, but great with items and special items
+    //  Low HP, slow throw motion, throws a little shorter.
+    //  itemSkill 1.5: apples heal 1.5x, speed potion lasts 1.5x, picks up consumables from 1.5x further away,
+    //  a Chest BANK throws drops more items, and BANK's own TNT does not hurt BANK
+    //Only Idle exists for BANK, so it walks with the Salaryman's Walking (like JGSDF)
+    //([追加] cha0005 銀行員(BANK)：投擲速度や基礎体力は控えめだが、アイテムや特殊操作の扱いに優れる
+    // HPが低く、投げのモーションが遅く、少し近くにしか投げられない。
+    // itemSkill 1.5：リンゴの回復1.5倍、スピードポーションの時間1.5倍、消費アイテムを1.5倍遠くから取れる、
+    // 自分が投げたチェストは中身が増える、自分が投げたTNTでは自分はダメージを受けない
+    // BANKにはIdleしかないので、サラリーマンのWalkingで歩く(軍隊と同じ))
+    //-----------------------------------------------------------------------
+    static const NpcCharacterDef BANK = {
+        "cha0005",
+        "BANK",
+        "data/Game/Models/Enemy/BANK/Bank.mv1",
+        {
+          // name          file                                                    index speed
+            {"idle", "data/Game/Models/Enemy/BANK/Anims/Idle.mv1", 0, 1.0f},                // 待機 / idle (BANK)
+            {"run", "data/Game/Models/Player/Anims/Walking.mv1", 0, 3.3f},                  // 歩く / walk (借り物/borrowed: Salaryman)
+            {"carryStart", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f},    // 持ち上げ / lift (Player)
+            {"carryWalk", "data/Game/Models/Player/OR_Anims/Carry_walk.mv1", 3, 1.5f},      // 持って歩く / carry walk (Player)
+            {"carryHold", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f},     // 持って立つ / carry hold (Player)
+            {"throw", "data/Game/Models/Player/OR_Anims/Throw.mv1", 0, 0.8f},               // 投げる / throw (Player, slower)
+            {"down", "data/Game/Models/Player/OR_Anims/Down.mv1", 0, 1.0f},                 // 倒れる / down (Player)
+            {"getup", "data/Game/Models/Player/OR_Anims/GetUp.mv1", 0, 1.0f},               // 起き上がる / get up (Player)
+        },
+        8, //HP 8-11: low (Salaryman 10-20)(HP8〜11：低い(サラリーマンは10〜20))
+        3,
+        0.8f, //Strength 0.8-1.1: a little weak(筋力0.8〜1.1：少し弱い)
+        3,
+        1.0f, //Speed 1.0-1.1: about the Player(速さ1.0〜1.1：プレイヤーくらい)
+        2,
+        0.8f, //Throw motion 0.8x: slow(投げのモーション0.8倍：遅め)
+        28.0f / 82.0f,
+        1.1f, //A bit easy to blow away(少し吹き飛びやすい)
+        false, //No catch/guard(キャッチ・ガードなし)
+        1.0f, //catchChance (not used)(catchChance（使わない）)
+        1.0f, //guardChance (not used)(guardChance（使わない）)
+        0.85f, //Throws 0.85x as far: "low throw speed"(0.85倍の距離：「投擲速度は控えめ」)
+        1.0f, //Normal hit power(当てる力はふつう)
+        1.5f, //[ADD] itemSkill: great with items and special items([追加] アイテム・特殊アイテムの扱いがうまい)
+    };
+
+    //-----------------------------------------------------------------------
     //[ADD] cha0001 サラリーマン(Salaryman): the all-rounder. Same numbers the Player used before character select
     //Used by the Player (Player::ApplyCharacter) and by an NPC when the player picks another character
     //No run animation, so it walks with Walking (fast playback), like the Player always did
@@ -234,6 +289,8 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
         return POLICE;
     case NpcCharacterId::JGSDF:
         return JGSDF;
+    case NpcCharacterId::BANK:
+        return BANK;
     case NpcCharacterId::CVS:
     default:
         return CVS;
