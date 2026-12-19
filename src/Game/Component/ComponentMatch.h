@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <System/Scene.h>
 #include <System/Component/Component.h>
+#include "Game/MatchTimerUi.h"
 #include <string>
 #include <vector>
 
@@ -8,10 +9,10 @@ USING_PTR(ComponentMatch);
 
 //The match: 3-2-1-GO! countdown -> timer -> FINISH! / TIME UP! -> fade -> Result scene.
 //Also remembers the K.O. order for the ranking and makes K.O.'d characters drop their item.
-//Draws its UI at the very last draw step (ProcTiming::UI), so it is on top of the HP bars and the fade covers everything.
+//Draws its UI in PostDraw, the same step as the HP bars. Created last in MainStage, so it is drawn on top of them.
 //(試合：3-2-1-GO!のカウントダウン→タイマー→FINISH!/TIME UP!→暗転→Resultシーン。
 // ランキングのためにK.O.の順番も覚えて、K.O.されたキャラにアイテムを落とさせる。
-// UIは一番最後の描画(ProcTiming::UI)で描くので、HPバーより上に出て、暗転は全部をおおう)
+// UIはHPバーと同じPostDrawで描く。MainStageで最後に作るので、HPバーの上に出る)
 class ComponentMatch : public Component
 {
 public:
@@ -20,6 +21,8 @@ public:
     void Init() override;
 
     void Update() override;
+
+    void PostDraw() override;
 
     void Exit() override;
 
@@ -62,7 +65,7 @@ private:
     //End the match and write the ranking into LastMatchResult()(試合を終わらせて、ランキングをLastMatchResult()に書く)
     void Finish(bool timeUp);
 
-    //UI drawing, registered at ProcTiming::UI in Init()(UIの描画。Init()でProcTiming::UIに登録する)
+    //UI drawing, called from PostDraw()(UIの描画。PostDraw()から呼ぶ)
     void DrawUI();
     void DrawCountdown();
     void DrawTimer();
@@ -82,10 +85,11 @@ private:
     std::vector<Fighter> fighters_;
 
     //Font handles, made once in Init and deleted in Exit(フォントハンドル。Initで1回作り、Exitで消す)
-    int fontHuge_  = -1;    //Countdown numbers(カウントダウンの数字)
-    int fontBig_   = -1;    //FINISH! / TIME UP!
-    int fontTimer_ = -1;    //Match timer(試合タイマー)
-    int fontSmall_ = -1;    //"TIME" label(「TIME」の文字)
+    int fontHuge_ = -1;    //Countdown numbers(カウントダウンの数字)
+    int fontBig_  = -1;    //FINISH! / TIME UP!
+
+    //Timer panel at the top center(上の真ん中のタイマーパネル)
+    PoittersPoint::Ui::MatchTimer timerUi_;
 
     //--------------------------------------------------------------------
     //! @name Cereal処理
