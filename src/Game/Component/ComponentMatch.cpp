@@ -42,23 +42,29 @@ void ComponentMatch::Init()
     fighters_.clear();
 
     //Own font handles, so we never change the global font size (the Title scene uses it)(自分のフォントハンドル。グローバルのフォントサイズは変えない(Titleシーンが使っている))
-    fontHuge_  = CreateFontToHandle(nullptr, 160, 9, DX_FONTTYPE_ANTIALIASING_EDGE_8X8, -1, 6);
-    fontBig_   = CreateFontToHandle(nullptr, 96, 9, DX_FONTTYPE_ANTIALIASING_EDGE_8X8, -1, 5);
-    fontTimer_ = CreateFontToHandle(nullptr, 40, 7, DX_FONTTYPE_ANTIALIASING_EDGE_8X8, -1, 3);
-    fontSmall_ = CreateFontToHandle(nullptr, 18, 6, DX_FONTTYPE_ANTIALIASING_EDGE_8X8, -1, 2);
+    fontHuge_ = CreateFontToHandle(nullptr, 160, 9, DX_FONTTYPE_ANTIALIASING_EDGE_8X8, -1, 6);
+    fontBig_  = CreateFontToHandle(nullptr, 96, 9, DX_FONTTYPE_ANTIALIASING_EDGE_8X8, -1, 5);
+    timerUi_.Init();
+}
 
-    //Draw at the very last step, after the HP bars, HDR and filters(HPバー・HDR・フィルターの後、一番最後に描く)
-    SetProc("MatchUI", [this]() { DrawUI(); }, ProcTiming::UI, ProcPriority::NORMAL);
+//UI is drawn in PostDraw, the same step as the HP bars (Player::PostDraw).
+//A custom ProcTiming::UI proc was never shown on screen, so we use the normal component hook
+//(UIはHPバー(Player::PostDraw)と同じPostDrawで描く。独自のProcTiming::UIは画面に出なかったので、普通のコンポーネントの関数を使う)
+void ComponentMatch::PostDraw()
+{
+    Super::PostDraw();
+    DrawUI();
 }
 
 void ComponentMatch::Exit()
 {
-    for(int* font : {&fontHuge_, &fontBig_, &fontTimer_, &fontSmall_}) {
+    for(int* font : {&fontHuge_, &fontBig_}) {
         if(*font != -1) {
             DeleteFontToHandle(*font);
             *font = -1;
         }
     }
+    timerUi_.Exit();
 
     Super::Exit();
 }
@@ -319,25 +325,16 @@ void ComponentMatch::DrawCountdown()
 
 void ComponentMatch::DrawTimer()
 {
-    //Top-left box: "TIME" and mm:ss, like the reference(左上の箱：「TIME」とmm:ss。参考画像と同じ)
-    int total   = (int)ceilf(timeLeft_);
-    int minutes = total / 60;
-    int seconds = total % 60;
+    //Timer panel at the top center. It slides in during the first part of the countdown
+    //(上の真ん中のタイマーパネル。カウントダウンの最初にすべり込む)
+    PoittersPoint::Ui::MatchTimer::State s;
+    s.timeLeft  = timeLeft_;
+    s.totalTime = SC::MATCH_TIME;
+    s.warnTime  = SC::TIMER_WARNING_TIME;
+    s.running   = state_ == State::Playing;
+    s.appear    = state_ == State::Countdown ? PoittersPoint::Ui::EaseOutBack(stateTimer_ / 0.6f) : 1.0f;
 
-    char text[16];
-    snprintf(text, sizeof(text), "%02d:%02d", minutes, seconds);
-
-    const int x = 20, y = 16, w = 150, h = 74;
-    SetDrawBlendMode(DX_BLENDMODE_ALPHA, 150);
-    DrawBox(x, y, x + w, y + h, GetColor(0, 0, 0), TRUE);
-    SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-
-    //Red in the last seconds(残り数秒は赤)
-    bool         warning = state_ == State::Playing && timeLeft_ <= SC::TIMER_WARNING_TIME;
-    unsigned int color   = warning ? COLOR_RED : COLOR_WHITE;
-
-    DrawStringToHandle(x + 12, y + 6, "TIME", COLOR_YELLOW, fontSmall_, COLOR_EDGE);
-    DrawStringToHandle(x + 12, y + 26, text, color, fontTimer_, COLOR_EDGE);
+    timerUi_.Draw(s, WINDOW_W);
 }
 
 void ComponentMatch::DrawBanner()
