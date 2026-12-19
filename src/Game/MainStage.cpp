@@ -8,6 +8,7 @@
 
 #include "Player.h"
 #include "Npc.h"
+#include "MatchSetup.h"
 #include "Ground.h"
 #include "Item.h"
 #include "ConsumableItem.h"
@@ -28,15 +29,22 @@ bool PoittersPoint_MainStage::Init()
 
     Scene::Object::Create<Ground>();
 
+    //[CHANGE] Who plays which character comes from the CharacterSelect screen (MatchSetup.h)
+    //([変更] 誰がどのキャラを使うかは、キャラセレクト画面(MatchSetup.h)から来る)
+    const MatchSetup& setup = CurrentMatchSetup();
+
     // Spawn player (already requested) / プレイヤーを1体生成（既に存在として扱う）
-    Scene::Object::Create<Player>();
-    // Spawn 3 NPCs and make them able to throw objects at NPC or player / NPCを3体生成し、NPC同士・プレイヤーに投げられるようにする
-    //[CHANGE] One NPC per character: cha0002 CVS, cha0003 POLICE, cha0004 JGSDF. Each is set up from NpcCharacterDef.h,
-    //so a character can be changed alone later. To change the line-up, edit this list
-    //([変更] キャラごとにNPCを1体ずつ：cha0002 CVS、cha0003 POLICE、cha0004 JGSDF。それぞれNpcCharacterDef.hから作るので、
-    // あとから1キャラずつ変えられる。顔ぶれを変える時はこのリストを変える)
-    const NpcCharacterId npcLineUp[] = {NpcCharacterId::CVS, NpcCharacterId::POLICE, NpcCharacterId::JGSDF};
-    for(NpcCharacterId id : npcLineUp) {
+    //(Only player 1 for now. For 2-4 players, create one Player per setup.playerCharacter[] here)
+    //(今はプレイヤー1だけ。2〜4人にする時は、ここでsetup.playerCharacter[]ごとにPlayerを作る)
+    if(auto player = Scene::Object::Create<Player>())
+        player->ApplyCharacter(setup.playerCharacter[0]);
+
+    // Spawn NPCs and make them able to throw objects at NPC or player / NPCを生成し、NPC同士・プレイヤーに投げられるようにする
+    //[CHANGE] One NPC per character nobody picked (e.g. the player picks CVS -> Salaryman, POLICE, JGSDF are NPCs).
+    //Each is set up from NpcCharacterDef.h
+    //([変更] 誰も選ばなかったキャラが1体ずつNPCになる(例：プレイヤーがCVS → サラリーマン・警察官・軍隊がNPC)。
+    // それぞれNpcCharacterDef.hから作る)
+    for(NpcCharacterId id : setup.GetNpcLineUp()) {
         auto npc = Scene::Object::Create<Npc>();
         if(!npc)
             continue;

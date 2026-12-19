@@ -13,6 +13,7 @@
 #include "Component/ComponentMatch.h"
 #include "Component/ComponentKnockdown.h"
 #include "Component/ComponentNpcAction.h"
+#include "Component/ComponentCatchGuard.h"
 #include "StageConfig.h"
 #include <cmath>
 #include <string>
@@ -84,6 +85,7 @@ void Npc::ApplyCharacter(NpcCharacterId id)
     stats->SetMaxHP(def.hpMin + GetRand(def.hpRandom))
         ->SetStrength(def.strengthMin + GetRand(def.strengthSteps) * 0.1f)
         ->SetSpeed(def.speedMin + GetRand(def.speedSteps) * 0.05f);
+    stats->SetThrowPower(def.throwPower, def.hitPower);    //[ADD] cha0004 JGSDF: throws far and hard([追加] cha0004 軍隊：遠く・強く投げる)
 
     //Getting hit: slide back, drop the item, play down/getup. Light characters are blown further
     //(当たった時：後ろに滑って、物を落とし、down/getupを再生。軽いキャラは遠くへ飛ぶ)
@@ -97,6 +99,18 @@ void Npc::ApplyCharacter(NpcCharacterId id)
     if(!action)
         action = AddComponent<ComponentNpcAction>();
     action->SetThrowTiming(def.throwAnimSpeed, def.throwReleaseRatio);
+
+    //[ADD] cha0003 POLICE: catch/guard items thrown from the front. Other characters do not have it
+    //([追加] cha0003 POLICE：前から投げられた物をキャッチ・ガードする。ほかのキャラは持たない)
+    if(def.catchGuard) {
+        auto guard = GetComponent<ComponentCatchGuard>();
+        if(!guard)
+            guard = AddComponent<ComponentCatchGuard>();
+        guard->SetChance(def.catchChance, def.guardChance);    //[ADD] Per-character chances([追加] キャラごとの確率)
+    }
+    else {
+        RemoveComponent<ComponentCatchGuard>();
+    }
 }
 
 void Npc::Update()
@@ -110,6 +124,36 @@ void Npc::Update()
     if(!ComponentMatch::CanAct(this)) {
         if(auto action = GetComponent<ComponentNpcAction>())
             action->Freeze();
+        return;
+    }
+
+    //[ADD] cha0003 POLICE caught something: throw it right back at whoever threw it
+    //([追加] cha0003 POLICEが何かをキャッチした：投げた相手にすぐ投げ返す)
+    if(auto guard = GetComponent<ComponentCatchGuard>()) {
+        const Object* thrower = nullptr;
+        if(guard->TakeCatch(thrower))
+            StartCounterThrow(thrower);
+
+        //[ADD] Something is flying at us: stop and turn to face it, so it comes from the front and can be caught/guarded.
+        //[CHANGE] Only with free hands. Carrying, lifting or throwing = we can not block it anyway, so keep doing our job
+        //(this also keeps our own throw from being cancelled)
+        //([追加] 何かがこちらへ飛んできている：止まってその方を向く。そうすれば物は「前」から来て、キャッチ・ガードできる。
+        // [変更] 手が空いている時だけ。運び中・持ち上げ中・投げ中はどうせ止められないので、そのまま自分の動きを続ける
+        // (自分の投げを止めないのもこれで守られる))
+        float3 toItem;
+        if(guard->HandsFree() && guard->FindIncomingItem(toItem)) {
+            StopMove();
+            FaceTowards(toItem);
+            return;
+        }
+    }
+
+    //[ADD] A guard/catch reaction is playing: stand still until it ends. No picking up, no aiming yet
+    //(the counter throw after a catch starts right after the catch animation)
+    //([追加] ガード・キャッチの反応アニメ中：終わるまで立ち止まる。まだ拾わないし、ねらわない
+    // (キャッチ後の投げ返しは、キャッチのアニメが終わってすぐ始まる))
+    if(auto action = GetComponent<ComponentNpcAction>(); action && action->IsReacting()) {
+        StopMove();
         return;
     }
 
@@ -221,6 +265,35 @@ void Npc::StartAim()
     holdTimer_ = holdMinFrames_ + GetRand(holdRandomFrames_);
 
     state_ = State::AimThrow;
+}
+
+//[ADD] Aim at the one who threw the item we just caught, with only a short pause
+//If that one is gone (or unknown), keep the normal target StartAim() picked
+//([追加] 今キャッチした物を投げた相手をねらう。待ち時間は短い。
+// その相手がもういない(またはわからない)なら、StartAim()が選んだ普通のターゲットのまま)
+void Npc::StartCounterThrow(const Object* thrower)
+{
+    StartAim();
+    holdTimer_ = counterHoldFrames_;
+
+    if(!thrower)
+        return;
+
+    for(auto& player : Scene::GetObjectsPtr<PoittersPoint::Player>()) {
+        if(player.get() == thrower) {
+            aimMode_ = AimMode::Player;
+            aimTarget_.reset();
+            return;
+        }
+    }
+
+    for(auto& npc : Scene::GetObjectsPtr<PoittersPoint::Npc>()) {
+        if(npc.get() == thrower && npc.get() != this) {
+            aimMode_   = AimMode::Npc;
+            aimTarget_ = npc;
+            return;
+        }
+    }
 }
 
 float3 Npc::GetAimDirection()

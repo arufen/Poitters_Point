@@ -1,5 +1,6 @@
 ﻿#include "Game/Component/ComponentItemPickUp.h"
 #include "Game/Component/ComponentStateIdleWalk.h"
+#include "Game/Component/ComponentCharacterStats.h"
 #include "Game/MainStage.h"
 #include <cmath>
 #include <cctype>
@@ -461,7 +462,20 @@ void ComponentItemPickUp::OnThrow()
     if(auto col = GetOwner()->GetComponent<ComponentCollision>())
         col->SetStatus(Component::StatusBit::Enable, true);
 
-    velocity_    = direction * throwSpeed_;
+    //[ADD] cha0004 JGSDF: the thrower's power. Faster forward speed with the same up speed = the same air time, so
+    //the distance grows by throwPower. hitPower is remembered for the hit (damage/knockback)
+    //([追加] cha0004 軍隊：投げた人の力。上向きの速さは同じで前向きだけ速くする＝空中の時間は同じなので、距離がthrowPower倍になる。
+    // hitPowerは当たった時(ダメージ・ふっとび)のために覚えておく)
+    float throwPower = 1.0f;
+    hitPower_        = 1.0f;
+    if(holder_) {
+        if(auto stats = holder_->GetComponent<ComponentCharacterStats>()) {
+            throwPower = stats->GetThrowPower();
+            hitPower_  = stats->GetHitPower();
+        }
+    }
+
+    velocity_    = direction * (throwSpeed_ * throwPower);
     velocity_.y += upBoost_;
     isThrown_    = true;
 

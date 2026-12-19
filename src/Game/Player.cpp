@@ -105,23 +105,12 @@ bool Player::Init()
     //that was never used, and anything that searched for "Player" by name could find that empty one instead of us
     //([削除] ここに「auto player = Scene::Object::Create<Object>("Player");」があった。使われない空のオブジェクトを
     // もう1つ「Player」という名前で作っていたので、名前で「Player」を探す処理が、自分ではなくその空のほうを見つけることがあった)
-    AddComponent<ComponentModel>("data/Game/Models/Player/Salaryman.mv1")
-        ->SetAnimation({
-            {      "idle",           "data/Game/Models/Player/Anims/Idle.mv1", 0, 1.0f}, // Idle
-            {      "walk",        "data/Game/Models/Player/Anims/Walking.mv1", 0, 3.3f}, // Walk
-            {"carryStart", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f}, // 物を持ち上げ始める(OR_Anims)
-            { "carryWalk",  "data/Game/Models/Player/OR_Anims/Carry_walk.mv1", 3, 1.5f}, // 物を持ちながら歩く(OR_Anims)
-            {     "throw",       "data/Game/Models/Player/OR_Anims/Throw.mv1", 0, 1.0f}, // 物を投げる
-            { "carryHold", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f}, // 持ち位置のポーズ(Carry_startの終点フレーム)
-            //[ADD] Knockdown animations made with tools/AnimMaker. ComponentKnockdown plays them when hit
-            //([追加] tools/AnimMakerで作ったダウンのアニメ。当たった時にComponentKnockdownが再生する)
-            {      "down",        "data/Game/Models/Player/OR_Anims/Down.mv1", 0, 1.0f}, // 当たって後ろに飛び、仰向けに倒れる / hit, fly back, land on the back
-            {     "getup",       "data/Game/Models/Player/OR_Anims/GetUp.mv1", 0, 1.0f}  // 座って→しゃがんで→立つ / sit up, crouch, stand
-    });
+    //[CHANGE] Model, animations, stats and knockback now come from NpcCharacterDef.h, so the player can be any character.
+    //Salaryman by default (the same model, animations and numbers as before). MainStage switches it to the picked character
+    //([変更] モデル・アニメ・ステータス・ふっとびはNpcCharacterDef.hから読むので、プレイヤーはどのキャラにもなれる。
+    // 初期はサラリーマン(前と同じモデル・アニメ・数字)。MainStageが選ばれたキャラに切り替える)
+    ApplyCharacter(NpcCharacterId::SALARYMAN);
     SetTranslate({0, 5, 0});
-
-    //Random stats: HP 10-20, strength 0.8-1.3(ランダムなステータス：HP10〜20、筋力0.8〜1.3)
-    AddComponent<ComponentCharacterStats>()->SetMaxHP(10 + GetRand(10))->SetStrength(0.8f + (GetRand(5) * 0.1f))->SetSpeed(2.0f);
 
     AddComponent<ComponentPlayerState>();
     AddComponent<ComponentCameraController>();
@@ -141,8 +130,8 @@ bool Player::Init()
     //Round shadow under the feet(足元の丸い影)
     AddComponent<ComponentGroundShadow>()->SetRadius(StageConfig::PLAYER_SHADOW_RADIUS);
 
-    //Getting hit: slide back, drop the item, red bar until getting up(当たった時：後ろに滑って、物を落とし、起き上がるまで赤いバー)
-    AddComponent<ComponentKnockdown>();
+    //(ComponentKnockdown was added by ApplyCharacter() above: slide back, drop the item, red bar until getting up)
+    //(ComponentKnockdownは上のApplyCharacter()で追加済み：後ろに滑って、物を落とし、起き上がるまで赤いバー)
 
     //UI
     UI_key_e = LoadGraph("data/Game/UI/E_Key.png");
@@ -150,9 +139,60 @@ bool Player::Init()
     return true;
 }
 
+//[ADD] Become a character from NpcCharacterDef.h (the same data the NPCs use)
+//([追加] NpcCharacterDef.hのキャラになる(NPCと同じデータ))
+void Player::ApplyCharacter(NpcCharacterId id)
+{
+    characterId_    = id;
+    const auto& def = GetNpcCharacterDef(id);
+
+    //Animations: the data calls the move animation "run", but ComponentStateIdleWalk plays "walk", so add it under both names
+    //(アニメ：データでは移動アニメを「run」と呼ぶが、ComponentStateIdleWalkは「walk」を再生するので、両方の名前で入れる)
+    std::vector<Animation::Desc> anims = def.animations;
+    for(const auto& a : def.animations) {
+        if(a.name_ == "run") {
+            Animation::Desc walk = a;
+            walk.name_           = "walk";
+            anims.push_back(walk);
+        }
+    }
+
+    //Remove the old model first, so this can switch characters after Init()(先に古いモデルを外すので、Init()の後でもキャラを変えられる)
+    RemoveComponent<ComponentModel>();
+    AddComponent<ComponentModel>(def.modelPath)->SetAnimation(anims);
+
+    //Stats with a small random spread, like the NPCs(NPCと同じく、少しランダムに散らしたステータス)
+    auto stats = GetComponent<ComponentCharacterStats>();
+    if(!stats)
+        stats = AddComponent<ComponentCharacterStats>();
+    stats->SetMaxHP(def.hpMin + GetRand(def.hpRandom), true)
+        ->SetStrength(def.strengthMin + GetRand(def.strengthSteps) * 0.1f)
+        ->SetSpeed(def.speedMin + GetRand(def.speedSteps) * 0.05f);
+    stats->SetThrowPower(def.throwPower, def.hitPower);    //[ADD] cha0004 JGSDF: throws far and hard([追加] cha0004 軍隊：遠く・強く投げる)
+
+    //The player walks with ComponentStateIdleWalk, so its speed is copied there every frame in Update()
+    //(プレイヤーはComponentStateIdleWalkで歩くので、速さはUpdate()で毎フレームそこへ写す)
+    moveSpeed_ = stats->GetSpeed() / stats->GetSpeedMultiplier();    //Without the potion buff(ポーションのバフ抜き)
+
+    //Throw timing of this character(このキャラの投げのタイミング)
+    throwAnimSpeed_    = def.throwAnimSpeed > 0.0f ? def.throwAnimSpeed : 1.0f;
+    throwReleaseRatio_ = def.throwReleaseRatio;
+
+    //Getting hit: light characters are blown further(当たった時：軽いキャラは遠くへ飛ぶ)
+    auto knock = GetComponent<ComponentKnockdown>();
+    if(!knock)
+        knock = AddComponent<ComponentKnockdown>();
+    knock->SetKnockbackScale(def.knockbackScale);
+}
+
 void Player::Update()
 {
     Super::Update();
+
+    //[ADD] Walk speed of the chosen character (the speed potion is added inside ComponentStateIdleWalk)
+    //([追加] 選んだキャラの歩く速さ(スピードポーションはComponentStateIdleWalkの中で掛けられる))
+    if(auto walk = GetComponent<ComponentStateIdleWalk>())
+        walk->SetMoveSpeed(moveSpeed_);
 
     //Frozen during the countdown, after K.O. and after the match ended: no walking, no pickup, no throw
     //(カウントダウン中・K.O.後・試合終了後は動けない：歩けない、拾えない、投げられない)
@@ -277,7 +317,9 @@ void Player::Update()
 
         //nativeはframe単位。実秒=frame/kAnimFps_。腕伸展は全体のthrowReleaseRatio_位置で投げる
         if(native > 0.0f) {
-            throwAnimTime_    = native / kAnimFps_;
+            //[CHANGE] Divide by the animation speed: a faster throw (e.g. CVS 2.5x) also ends sooner
+            //([変更] アニメの速さで割る：速い投げ(例：CVSは2.5倍)は早く終わる)
+            throwAnimTime_    = native / (kAnimFps_ * throwAnimSpeed_);
             throwReleaseTime_ = throwAnimTime_ * throwReleaseRatio_;
         }
 

@@ -19,9 +19,11 @@ namespace PoittersPoint {
 //Which NPC character(どのNPCキャラか)
 enum class NpcCharacterId
 {
-    CVS,       //cha0002 バイト(CVS)
-    POLICE,    //cha0003 警察官(POLICE)   [ADD]([追加])
-    JGSDF,     //cha0004 軍隊(JGSDF)      [ADD]([追加])
+    SALARYMAN,    //cha0001 サラリーマン(Salaryman) [ADD] The Player's default. Also an NPC when the player picks someone else
+                  //([追加] プレイヤーの初期キャラ。プレイヤーが別のキャラを選んだ時はNPCとしても出る)
+    CVS,          //cha0002 バイト(CVS)
+    POLICE,       //cha0003 警察官(POLICE)   [ADD]([追加])
+    JGSDF,        //cha0004 軍隊(JGSDF)      [ADD]([追加])
 
     Count
 };
@@ -34,7 +36,9 @@ struct NpcCharacterDef
     const char* modelPath;    //Character model (.mv1)(キャラのモデル(.mv1))
 
     //Animations. Names the code uses: idle, run, carryStart, carryWalk, carryHold, throw, down, getup
-    //(アニメ。コードが使う名前：idle, run, carryStart, carryWalk, carryHold, throw, down, getup)
+    //[ADD] and guard, catch (only characters with catchGuard, played by ComponentCatchGuard)
+    //(アニメ。コードが使う名前：idle, run, carryStart, carryWalk, carryHold, throw, down, getup
+    // [追加] と guard, catch (catchGuardを持つキャラだけ。ComponentCatchGuardが再生する))
     std::vector<Animation::Desc> animations;
 
     //Stats. Each NPC gets a small random spread so they do not all play the same
@@ -52,6 +56,20 @@ struct NpcCharacterDef
 
     //Getting hit(当たった時)
     float knockbackScale;    //Knockback distance x this. 1.0 = normal, bigger = blown further(ふっとぶ距離×これ。1.0＝普通、大きいほど遠くへ飛ぶ)
+
+    //[ADD] Can catch/guard items thrown from the front (ComponentCatchGuard). cha0003 POLICE only
+    //([追加] 前から投げられた物をキャッチ・ガードできる(ComponentCatchGuard)。cha0003 POLICEだけ)
+    bool catchGuard = false;
+
+    //[ADD] Chances 0.0-1.0 for catchGuard. 1.0 = always (the first version)([追加] catchGuardの確率0.0〜1.0。1.0＝必ず(最初の版))
+    float catchChance = 1.0f;    //Catch into the hands(手の中にキャッチ)
+    float guardChance = 1.0f;    //Guard when not caught(キャッチしなかった時にガード)
+
+    //[ADD] cha0004 JGSDF: throw power. 1.0 = normal([追加] cha0004 軍隊：投げの力。1.0＝普通)
+    //Note: comes after catchChance / guardChance, so a character that sets throwPower must also write those two
+    //(注意：catchChance / guardChance の後ろなので、throwPowerを書くキャラはその2つも書くこと)
+    float throwPower = 1.0f;    //Throw distance x this(投げる距離×これ)
+    float hitPower   = 1.0f;    //Damage and knockback of our throws x this(自分が投げた物のダメージ・ふっとび×これ)
 };
 
 //The data of one character(1キャラのデータ)
@@ -90,11 +108,19 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
     };
 
     //-----------------------------------------------------------------------
-    //[ADD] cha0003 警察官(POLICE): high defense, good at catching/guarding thrown items
-    //For now: more HP and hard to blow away. Catch/guard is NOT made yet (a later task for this character)
+    //[ADD] cha0003 警察官(POLICE): high defense, good at catching thrown items (guard / counter)
+    //More HP, hard to blow away, and [ADD] catches/guards items thrown from the front (ComponentCatchGuard),
+    //[CHANGE] only while the hands are free:
+    //  CATCH (60%) and throw it right back, otherwise sometimes GUARD (30%: less damage, no fall-down), the rest is a normal hit.
+    //  Carrying / lifting / throwing = no catch, no guard (before: busy hands always guarded)
+    //Guard.mv1 / Catch.mv1 are made with tools/AnimMaker/make_police.py
     //Note: POLICE/Anims/Idle.mv1 has NO animation inside (0 animations), so the Salaryman's Idle is borrowed
-    //([追加] cha0003 警察官(POLICE)：防御力が高く、投げられた物をキャッチ・ガードしやすい
-    // 今は：HPが多く、吹き飛びにくい。キャッチ・ガードはまだ作っていない(このキャラの今後の作業)
+    //([追加] cha0003 警察官(POLICE)：防御力が高く、投げられた物をキャッチしやすい(ガード・カウンター重視)
+    // HPが多く、吹き飛びにくい。[追加] 前から投げられた物をキャッチ・ガードする(ComponentCatchGuard)。
+    // [変更] ただし手が空いている時だけ：
+    //   キャッチ(60%)してすぐ投げ返す。しなければ時々ガード(30%：ダメージが減る、倒れない)。残りは普通に当たる。
+    //   運び中・持ち上げ中・投げ中はキャッチもガードもしない(前：手がふさがっていると必ずガードしていた)
+    // Guard.mv1 / Catch.mv1 は tools/AnimMaker/make_police.py で作った
     // 注意：POLICE/Anims/Idle.mv1の中にはアニメが入っていない(0個)ので、サラリーマンのIdleを借りている)
     //-----------------------------------------------------------------------
     static const NpcCharacterDef POLICE = {
@@ -111,6 +137,8 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
             {"throw", "data/Game/Models/Player/OR_Anims/Throw.mv1", 0, 1.3f},               // 投げる / throw (Player)
             {"down", "data/Game/Models/Player/OR_Anims/Down.mv1", 0, 1.0f},                 // 倒れる / down (Player)
             {"getup", "data/Game/Models/Player/OR_Anims/GetUp.mv1", 0, 1.0f},               // 起き上がる / get up (Player)
+            {"guard", "data/Game/Models/Enemy/POLICE/Anims/Guard.mv1", 0, 1.0f},            // [新規] 腕で顔を守る / guard (make_police.py)
+            {"catch", "data/Game/Models/Enemy/POLICE/Anims/Catch.mv1", 0, 1.0f},            // [新規] 受け止めて頭上へ / catch (make_police.py)
         },
         14, //HP 14-19: tough(HP14〜19：タフ)
         5,
@@ -121,14 +149,17 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
         1.3f, //Throw a little faster than the Player(投げはプレイヤーより少し速い)
         28.0f / 82.0f,
         0.7f, //Hard to blow away(吹き飛びにくい)
+        true, //[ADD] Catch/guard from the front([追加] 前からの物をキャッチ・ガード)
+        0.6f, //[ADD] Catches 60% of front hits when the hands are free([追加] 手が空いていれば前からの物の60%をキャッチ)
+        0.3f, //[CHANGE] Otherwise guards only 30% of them (was 70%), the rest is a normal hit([変更] それ以外は30%だけガード(前は70%)。残りは普通に当たる)
     };
 
     //-----------------------------------------------------------------------
     //[ADD] cha0004 軍隊(JGSDF): lifts big objects (big rocks) fast and throws very far, but moves slowly
-    //For now: very strong (fast lifting) and slow. Throwing "very far" is NOT made yet (a later task for this character)
+    //Very strong (fast lifting) and slow. [ADD] Throws very far (throwPower) and hits very hard (hitPower)
     //Only Idle exists for JGSDF, so it walks with the Salaryman's Walking
     //([追加] cha0004 軍隊(JGSDF)：大型オブジェクト(大岩など)を高速で持ち上げ、超遠くまで投げられる。移動速度は遅め
-    // 今は：とても力持ち(持ち上げが速い)で遅い。「超遠くまで投げる」はまだ作っていない(このキャラの今後の作業)
+    // とても力持ち(持ち上げが速い)で遅い。[追加] 超遠くまで投げ(throwPower)、当たると威力が絶大(hitPower)
     // JGSDFにはIdleしかないので、サラリーマンのWalkingで歩く)
     //-----------------------------------------------------------------------
     static const NpcCharacterDef JGSDF = {
@@ -155,9 +186,50 @@ inline const NpcCharacterDef& GetNpcCharacterDef(NpcCharacterId id)
         1.2f,
         28.0f / 82.0f,
         0.8f, //A bit hard to blow away(少し吹き飛びにくい)
+        false, //No catch/guard(キャッチ・ガードなし)
+        1.0f, //catchChance (not used)(catchChance（使わない）)
+        1.0f, //guardChance (not used)(guardChance（使わない）)
+        1.8f, //[ADD] Throws 1.8x as far: "very far"([追加] 1.8倍遠くへ投げる：「超遠く」)
+        1.5f, //[ADD] Direct hit: damage and knockback x1.5([追加] 直撃時のダメージとふっとびが1.5倍)
+    };
+
+    //-----------------------------------------------------------------------
+    //[ADD] cha0001 サラリーマン(Salaryman): the all-rounder. Same numbers the Player used before character select
+    //Used by the Player (Player::ApplyCharacter) and by an NPC when the player picks another character
+    //No run animation, so it walks with Walking (fast playback), like the Player always did
+    //([追加] cha0001 サラリーマン：バランス型。キャラセレクト前のプレイヤーと同じ数字
+    // プレイヤー(Player::ApplyCharacter)と、プレイヤーが別のキャラを選んだ時のNPCが使う
+    // 走るアニメが無いので、今までのプレイヤーと同じくWalkingを速く再生して歩く)
+    //-----------------------------------------------------------------------
+    static const NpcCharacterDef SALARYMAN = {
+        "cha0001",
+        "SALARYMAN",
+        "data/Game/Models/Player/Salaryman.mv1",
+        {
+          // name          file                                                    index speed
+            {"idle", "data/Game/Models/Player/Anims/Idle.mv1", 0, 1.0f},                    // 待機 / idle
+            {"run", "data/Game/Models/Player/Anims/Walking.mv1", 0, 3.3f},                  // 歩く / walk
+            {"carryStart", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f},    // 持ち上げ / lift
+            {"carryWalk", "data/Game/Models/Player/OR_Anims/Carry_walk.mv1", 3, 1.5f},      // 持って歩く / carry walk
+            {"carryHold", "data/Game/Models/Player/OR_Anims/Carry_start.mv1", 0, 1.0f},     // 持って立つ / carry hold
+            {"throw", "data/Game/Models/Player/OR_Anims/Throw.mv1", 0, 1.0f},               // 投げる / throw
+            {"down", "data/Game/Models/Player/OR_Anims/Down.mv1", 0, 1.0f},                 // 倒れる / down
+            {"getup", "data/Game/Models/Player/OR_Anims/GetUp.mv1", 0, 1.0f},               // 起き上がる / get up
+        },
+        10, //HP 10-20: average, same as the old Player(HP10〜20：ふつう。前のプレイヤーと同じ)
+        10,
+        0.8f, //Strength 0.8-1.3(筋力0.8〜1.3)
+        5,
+        1.0f, //Speed 1.0: the base(速さ1.0：基準)
+        0,
+        1.0f, //Throw at normal speed(投げはふつうの速さ)
+        28.0f / 82.0f,
+        1.0f, //Normal knockback(ふつうに吹き飛ぶ)
     };
 
     switch(id) {
+    case NpcCharacterId::SALARYMAN:
+        return SALARYMAN;
     case NpcCharacterId::POLICE:
         return POLICE;
     case NpcCharacterId::JGSDF:

@@ -43,6 +43,10 @@ public:
     //Who threw this item. Only compare it, never use it as a live pointer(誰が投げたか。比較にだけ使い、そのまま触らない)
     const Object* GetThrower() const { return thrower_; }
 
+    //[ADD] cha0004 JGSDF: damage and knockback x this, from the thrower's stats at throw time. 1.0 = normal
+    //([追加] cha0004 軍隊：ダメージとふっとび×これ。投げた時の投げた人のステータスから。1.0＝普通)
+    float GetHitPower() const { return hitPower_; }
+
     //Item calls this after it hurt a character. Only one hit per throw, and it loses most sideways speed(キャラに当たってダメージを与えた後にアイテムが呼ぶ。1回の投げで1回だけ当たり、横の速度はほぼなくなる)
     void OnHitCharacter();
 
@@ -75,6 +79,7 @@ private:
     float3  velocity_   = {0.0f, 0.0f, 0.0f};    //!< speed and direction while thrown(投げている間の速度と方向)
     Object* holder_     = nullptr;               //!< the player holding this item(このアイテムを持っているプレイヤー)
     Object* thrower_    = nullptr;               //!< who threw it last, used to skip self-hit(最後に投げた人。自分に当たるのを防ぐために使う)
+    float   hitPower_   = 1.0f;                  //!< [ADD] damage/knockback x this for this throw([追加] この投げのダメージ・ふっとび×これ)
     bool    hasHit_     = false;    //!< true after it hurt someone, so it hits once per throw(誰かにダメージを与えたらtrue。1回の投げで1回だけ当たる)
     float   throwSpeed_ = 100.0f;
     float   upBoost_    = 20.0f;

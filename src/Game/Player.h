@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------
 #pragma once
 #include <System/Scene.h>
+#include "NpcCharacterDef.h"
 
 namespace PoittersPoint {
 USING_PTR(Player);
@@ -19,6 +20,20 @@ public:
     void Update() override;
 
     void PostDraw() override;
+
+    //[ADD] Become this character: model, animations and stats (same data as the NPCs, NpcCharacterDef.h).
+    //Init() calls it with cha0001 Salaryman. MainStage calls it again with the character picked on the CharacterSelect screen
+    //([追加] このキャラになる：モデル・アニメ・ステータス(NPCと同じデータ、NpcCharacterDef.h)。
+    // Init()がcha0001 サラリーマンで呼ぶ。MainStageがキャラセレクトで選ばれたキャラでもう一度呼ぶ)
+    void ApplyCharacter(NpcCharacterId id);
+
+    //[ADD] The character data in use([追加] 使っているキャラのデータ)
+    const NpcCharacterDef& GetCharacterDef() const { return GetNpcCharacterDef(characterId_); }
+
+private:
+    NpcCharacterId characterId_    = NpcCharacterId::SALARYMAN;    //[ADD] Which character the player is([追加] プレイヤーがどのキャラか)
+    float          moveSpeed_      = 1.0f;                         //[ADD] Walk speed of this character(このキャラの歩く速さ)
+    float          throwAnimSpeed_ = 1.0f;                         //[ADD] Throw animation speed of this character(このキャラの投げアニメの速さ)
 
 private:
     //Draw the "PLAYER" marker above the head so we can tell the player from the NPCs(頭の上に「PLAYER」の目印を描いて、プレイヤーとNPCを見分けられるようにする)
