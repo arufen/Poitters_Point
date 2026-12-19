@@ -1,4 +1,5 @@
 ﻿#include "Game/Component/ComponentCharacterStats.h"
+#include "Game/Component/ComponentSpecialAction.h"
 
 void ComponentCharacterStats::Init()
 {
@@ -62,12 +63,21 @@ ComponentCharacterStatsPtr ComponentCharacterStats::SetThrowPower(float throwPow
 
 bool ComponentCharacterStats::TakeDamage(int damage)
 {
+    auto special = GetOwner()->GetComponent<ComponentSpecialAction>();
+    // 無敵状態ならダメージを無効化
+    if(special && special->IsInvincible())
+        return false;
+
     if(IsDead() || damage <= 0)
         return false;
 
     hp_ -= damage;
     if(hp_ < 0)
         hp_ = 0;
+
+    // ダメージを受けたらゲージを1秒分増加させる
+    if(special)
+        special->AddChargeSeconds(1.0f);
 
     return true;
 }
@@ -85,6 +95,12 @@ void ComponentCharacterStats::Heal(int amount)
 
 float ComponentCharacterStats::GetLiftTime(float itemWeight) const
 {
+    // CVSのスペシャル発動中はどんな重さでも即座に持ち上げる
+    if(auto special = GetOwner()->GetComponent<ComponentSpecialAction>()) {
+        if(special->IsSpeedLiftActive())
+            return 0.0f;
+    }
+
     //Never divide by a tiny number(小さい数で割らないようにする)
     //Speed buff also makes lifting faster(スピードバフ中は持ち上げも速くなる)
     float strength = (strength_ < 0.1f ? 0.1f : strength_) * GetSpeedMultiplier();
