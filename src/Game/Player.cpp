@@ -17,6 +17,7 @@
 #include "StageConfig.h"
 #include "Game/Component/ComponentStateIdleWalk.h"
 #include "Component/ComponentStateIdleWalk.h"
+#include "Component/ComponentSpecialAction.h"
 #include <cstring>
 #include <string>
 #include <vector>
@@ -27,6 +28,7 @@ struct HpEntry
 {
     std::string                label;       //Name shown above the bar(バーの上に出す名前)
     ComponentCharacterStatsPtr stats;       //HP source(HPの元になるステータス)
+    ComponentSpecialActionPtr  special;     //(必殺技になるステータス)
     bool                       isPlayer;    //True = the human player(プレイヤー本人ならtrue)
 };
 
@@ -88,6 +90,16 @@ void DrawHpPanel(int x, int barY, int w, int h, const HpEntry& entry)
         unsigned int cyan = GetColor(0, 220, 255);
         DrawBox(x - 1, barY - 1, x + w + 1, barY + h + 1, cyan, FALSE);
         DrawBox(x, barY + h + 3, x + (int)(w * stats.GetSpeedBuffRatio()), barY + h + 6, cyan, TRUE);
+    }
+    if(entry.special) {
+        int spY = barY + h + 8;                                         // スピードバフ線のさらに少し下
+        DrawBox(x, spY, x + w, spY + 4, GetColor(40, 40, 40), TRUE);    // 背景
+
+        unsigned int spColor = entry.special->IsActive() ? GetColor(255, 140, 0) :    // 無敵中はオレンジ
+                                   entry.special->IsReady() ? GetColor(255, 220, 0)
+                                                            :    // 満タン時は黄色
+                                   GetColor(100, 180, 255);      // 充電中は水色
+        DrawBox(x, spY, x + (int)(w * entry.special->GetGaugeRatio()), spY + 4, spColor, TRUE);
     }
 }
 }    // namespace
@@ -183,6 +195,26 @@ void Player::ApplyCharacter(NpcCharacterId id)
     if(!knock)
         knock = AddComponent<ComponentKnockdown>();
     knock->SetKnockbackScale(def.knockbackScale);
+    // [ADD] SALARYMAN（サラリーマン）の時だけスペシャルアクション（残業モード）を使えるようにする
+    // [ADD] CSV（バイト）の時だけスペシャルアクション（ワンオペの極み）を使えるようにする
+    if(id == NpcCharacterId::SALARYMAN) {
+        auto special = GetComponent<ComponentSpecialAction>();
+        if(!special)
+            special = AddComponent<ComponentSpecialAction>();
+        special->SetType(SpecialActionType::Invincible)->SetDuration(5.0f)->SetChargeTime(20.0f);
+    }
+    else if(id == NpcCharacterId::CVS) {
+        auto special = GetComponent<ComponentSpecialAction>();
+        if(!special)
+            special = AddComponent<ComponentSpecialAction>();
+        special->SetType(SpecialActionType::SpeedLift)
+            ->SetDuration(5.0f)
+            ->SetChargeTime(20.0f)
+            ->SetSpeedMultiplier(1.5f);    // 移動速度1.5倍（お好みで調整してください）
+    }
+    else {
+        RemoveComponent<ComponentSpecialAction>();
+    }
 }
 
 void Player::Update()
@@ -191,8 +223,13 @@ void Player::Update()
 
     //[ADD] Walk speed of the chosen character (the speed potion is added inside ComponentStateIdleWalk)
     //([追加] 選んだキャラの歩く速さ(スピードポーションはComponentStateIdleWalkの中で掛けられる))
-    if(auto walk = GetComponent<ComponentStateIdleWalk>())
-        walk->SetMoveSpeed(moveSpeed_);
+    if(auto walk = GetComponent<ComponentStateIdleWalk>()) {
+        float spMult = 1.0f;
+        if(auto special = GetComponent<ComponentSpecialAction>())
+            spMult = special->GetSpeedMultiplier();
+
+        walk->SetMoveSpeed(moveSpeed_ * spMult);
+    }
 
     //Frozen during the countdown, after K.O. and after the match ended: no walking, no pickup, no throw
     //(カウントダウン中・K.O.後・試合終了後は動けない：歩けない、拾えない、投げられない)
@@ -254,9 +291,18 @@ void Player::Update()
         if(walk)
             walk->SetAnimationsEnabled(false);
 
+        auto special     = GetComponent<ComponentSpecialAction>();
+        bool instantLift = (special && special->IsSpeedLiftActive());
+
         if(mdl) {
+            // 即時持ち上げ（dur <= 0.001f）なら最大速度で再生、そうでなければ dur に合わせる
+            float native = mdl->GetAnimationTotalTime("carryStart");
+            float dur    = pickUpTrigger->GetLiftDuration();
+            if(instantLift || dur <= 0.001f) {
+                mdl->SetAnimationSpeed("carryStart", maxLiftAnimSpeed_);
+            }
             //持ち上げの初回だけ、物の大きさに応じた速さをcarryStartに設定する(大きくて重い物ほどゆっくり、小さい物ほど速く)
-            if(!liftAnimStarted_) {
+            else if(!liftAnimStarted_) {
                 liftAnimStarted_ = true;
 
                 float native = mdl->GetAnimationTotalTime("carryStart");    //速度1.0fでの総フレーム数(frame単位)
@@ -362,14 +408,16 @@ void Player::DrawHpHud()
     //Collect everyone who has HP. The player is always first (left), then the NPCs(HPを持つ全員を集める。プレイヤーが一番左、そのあとNPC)
     std::vector<HpEntry> entries;
 
-    if(auto myStats = GetComponent<ComponentCharacterStats>())
-        entries.push_back({"PLAYER", myStats, true});
+    if(auto myStats = GetComponent<ComponentCharacterStats>()) {
+        auto mySpecial = GetComponent<ComponentSpecialAction>();
+        entries.push_back({"PLAYER", myStats, mySpecial, true});
+    }
 
     //[CHANGE] Show the character name (CVS / POLICE / JGSDF) instead of "NPC 1, NPC 2...", so you can tell who is who
     //([変更] 「NPC 1, NPC 2…」ではなくキャラ名(CVS/POLICE/JGSDF)を出す。誰が誰か分かるように)
     for(auto& npc : Scene::GetObjectsPtr<PoittersPoint::Npc>()) {
         if(auto npcStats = npc->GetComponent<ComponentCharacterStats>())
-            entries.push_back({npc->GetCharacterDef().name, npcStats, false});
+            entries.push_back({npc->GetCharacterDef().name, npcStats, nullptr, false});
     }
 
     if(entries.empty())
