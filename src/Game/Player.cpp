@@ -14,6 +14,7 @@
 #include "Component/ComponentGroundShadow.h"
 #include "Component/ComponentMatch.h"
 #include "Component/ComponentKnockdown.h"
+#include "Component/ComponentJump.h"
 #include "StageConfig.h"
 #include "Game/Component/ComponentStateIdleWalk.h"
 #include "Component/ComponentStateIdleWalk.h"
@@ -132,9 +133,14 @@ bool Player::Init()
                    ->SetHeight(23.4f);
 
     col->UseGravity();
+    //[ADD] Stronger gravity (StageConfig). The engine multiplies this by 100 inside([追加] 強めの重力(StageConfig)。エンジンの中で100倍される)
+    col->SetGravity(float3{0.0f, -StageConfig::CHARACTER_GRAVITY / 100.0f, 0.0f});
     col->SetCollisionGroup(ComponentCollision::CollisionGroup::PLAYER);
 
     AddComponent<ComponentPlayerPickUpTrigger>();
+
+    //[ADD] Jump (Space / pad A), to get on desks([追加] ジャンプ(Space/パッドA)。机に乗るため)
+    AddComponent<ComponentJump>();
 
     //Invisible wall, so the player can not fall off the stage(見えない壁。プレイヤーがステージから落ちないように)
     AddComponent<ComponentArenaBounds>();
@@ -286,6 +292,13 @@ void Player::Update()
     //アイテムを持ち上げている間と投げている間は動けない。歩くコンポーネントをオフ/オンする(持ち上げ中と投げ中は動けない。歩くコンポーネントをオフ/オンする)
     if(walk)
         walk->SetStatus(Component::StatusBit::Enable, !lifting && throwTimer_ <= 0.0f);
+
+    //[ADD] Jump: Space / pad A. Not while lifting or throwing (same rule as walking). Only when standing on the floor
+    //([追加] ジャンプ：Space/パッドA。持ち上げ中・投げ中はできない(歩くのと同じルール)。床に立っている時だけ)
+    if(!lifting && throwTimer_ <= 0.0f && (Input::IsKeyDown(KEY_INPUT_SPACE) || IsPadOn(PAD_ID::PAD_A))) {
+        if(auto jump = GetComponent<ComponentJump>())
+            jump->TryJump();
+    }
 
     //持ち上げ中はOR_Animsの「持ち始め」モーションを1回だけ再生(持ち上げ中はOR_Animsの持ち始めモーションを1回だけ再生)
     if(lifting) {

@@ -12,6 +12,7 @@
 #include "Ground.h"
 #include "Item.h"
 #include "ConsumableItem.h"
+#include "StageConfig.h"
 #include "Title.h"
 
 #include "MainCamera.h"
@@ -28,6 +29,17 @@ bool PoittersPoint_MainStage::Init()
     // ただし trueを返さなければ Initに何回も来る仕様。
 
     Scene::Object::Create<Ground>();
+
+    //[ADD] Office stage: the model you see, with NO collision (the hitbox is a separate model inside Ground)
+    //([追加] オフィスステージ：見える方のモデル。当たり判定なし(当たり判定はGroundの中の別モデル))
+    if(StageConfig::USE_OFFICE_STAGE) {
+        if(auto office = Scene::Object::Create<Object>("OfficeStage")) {
+            office->AddComponent<ComponentModel>(StageConfig::OFFICE_STAGE_MODEL);
+            const float s = StageConfig::OFFICE_STAGE_SCALE;
+            office->SetScaleAxisXYZ(float3{s, s, s});                                           //same size as the hitbox(当たり判定と同じ大きさ)
+            office->SetRotationAxisXYZ(float3{0.0f, StageConfig::OFFICE_STAGE_ROT_Y, 0.0f});    //same turn as the hitbox(当たり判定と同じ回転)
+        }
+    }
 
     //[CHANGE] Who plays which character comes from the CharacterSelect screen (MatchSetup.h)
     //([変更] 誰がどのキャラを使うかは、キャラセレクト画面(MatchSetup.h)から来る)
@@ -53,6 +65,9 @@ bool PoittersPoint_MainStage::Init()
 
         // Give some randomness / ランダム性を追加
         float3 pos = {20.0f + (GetRand(80) - 40), 5.0f, 20.0f + (GetRand(80) - 40)};
+        //[ADD] Office: start on the floor, never on a desk(オフィス：床の上から始める。机の上には出さない)
+        if(StageConfig::USE_OFFICE_STAGE)
+            pos = Ground::RandomSpawnPoint(StageConfig::SPAWN_EDGE_MARGIN, StageConfig::ARENA_FLOOR_Y + 5.0f);
         npc->SetTranslate(pos);
     }
 
@@ -72,6 +87,9 @@ bool PoittersPoint_MainStage::Init()
             float rx = (GetRand(200) - 100);
             float rz = (GetRand(200) - 100);
             consumable->SetTranslate({rx, 60.0f, rz});
+            //[ADD] Office: drop onto the floor only(オフィス：床の上にだけ落とす)
+            if(StageConfig::USE_OFFICE_STAGE)
+                consumable->SetTranslate(Ground::RandomSpawnPoint(StageConfig::SPAWN_EDGE_MARGIN, 60.0f));
         }
     }
 

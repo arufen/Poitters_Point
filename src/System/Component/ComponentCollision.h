@@ -321,6 +321,17 @@ public:
     float3 GetGravity() { return gravity_; }
     void   SetGravity(float3 g) { gravity_ = g; }
 
+    //[ADD] Falling speed (units per second) that UseGravity() keeps. Set y > 0 to jump. Landing sets it back to 0
+    //([追加] UseGravity()が持っている落下の速さ(1秒あたり)。yを0より大きくするとジャンプ。着地すると0に戻る)
+    float3 GetFallVelocity() const { return now_gravity_; }
+    void   SetFallVelocity(float3 v)
+    {
+        now_gravity_  = v;
+        prev_gravity_ = v;
+    }
+    //[ADD] Real gravity per second^2 (gravity_ times the inner factor)([追加] 実際の重力加速度(gravity_に内部の係数を掛けたもの))
+    float3 GetGravityAccel() const { return gravity_ * k_gravity_; }
+
     void UseGravity(bool b = true) { use_gravity_ = b; }
 
     bool IsUseGravity() { return use_gravity_; }

@@ -19,6 +19,11 @@ void ComponentArenaBounds::PostUpdate()
 {
     Super::PostUpdate();
 
+    //[ADD] Office stage: its hitbox model already has walls (and an invisible wall on the open side), so the old box wall is off
+    //([追加] オフィスステージ：当たり判定モデルに壁がある(壁のない側にも見えない壁がある)ので、前の箱の壁はオフ)
+    if(SC::USE_OFFICE_STAGE)
+        return;
+
     auto owner = GetOwner();
 
     //While an item is in someone's hand, the hand controls the position. Do not fight it

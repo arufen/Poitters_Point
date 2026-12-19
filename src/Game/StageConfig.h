@@ -272,4 +272,62 @@ inline constexpr int CHEST_MIN_CONTENT = 3;    //Least consumables inside(中身
 inline constexpr int CHEST_MAX_CONTENT = 5;    //Most consumables inside(中身の消費アイテムの最大数)
 //@}
 
+//--------------------------------------------------------------------
+//! @name Office stage (looks and hitbox are 2 separate models)(オフィスステージ(見た目と当たり判定は別々の2つのモデル))
+//--------------------------------------------------------------------
+//@{
+//[ADD] false = old Stage2 (same as before). true = office stage. Turn on after both .mv1 files are in data/Game/Models/Stage/
+//([追加] false＝前のStage2(今までと同じ)。true＝オフィスステージ。data/Game/Models/Stage/に.mv1が2つ入ってからオンにする)
+inline constexpr bool USE_OFFICE_STAGE = true;
+
+//Model you see. It has NO collision, so it can be detailed(見える方のモデル。当たり判定なしなので細かくてもOK)
+inline constexpr const char* OFFICE_STAGE_MODEL = "data/Game/Models/Stage/office.mv1";
+//Simple box model for collision only. Never drawn. The "Ground" object uses it(当たり判定専用のシンプルな箱モデル。描画しない。「Ground」オブジェクトが使う)
+inline constexpr const char* OFFICE_COLLISION_MODEL = "data/Game/Models/Stage/office_collision.mv1";
+
+//Size of both models. They MUST use the same number or the hitbox will not match the looks. Tune it in game
+//(両方のモデルの大きさ。同じ数字でないと当たり判定が見た目とずれる。ゲームの中で調整する)
+inline constexpr float OFFICE_STAGE_SCALE = 1.0f;
+
+//Y rotation of both models, in degrees. 90 turns the open side (no wall) toward the camera. If it faces the wrong way, try -90
+//(両方のモデルのY回転(度)。90で壁のない側がカメラの方を向く。逆向きなら-90にする)
+inline constexpr float OFFICE_STAGE_ROT_Y = 90.0f;
+
+//[ADD] Spawning only on the low floor (Ground::IsSpawnFloor). A line is cast from this height straight down
+//([追加] 低い床の上だけにスポーンする(Ground::IsSpawnFloor)。この高さから真下に線を飛ばす)
+inline constexpr float SPAWN_RAY_TOP_Y = 5000.0f;
+//Floor = the line hits no higher than ARENA_FLOOR_Y + this. Must be lower than a desk top
+//If NOTHING spawns, the office floor is not at ARENA_FLOOR_Y: check the floor height and fix ARENA_FLOOR_Y
+//(床＝線が当たった高さがARENA_FLOOR_Y＋これ以下。机の上より低くすること
+// 何もスポーンしない時は、オフィスの床がARENA_FLOOR_Yにない：床の高さを調べてARENA_FLOOR_Yを直す)
+inline constexpr float SPAWN_MAX_FLOOR_HEIGHT = 5.0f;
+//@}
+
+//--------------------------------------------------------------------
+//! @name Jump(ジャンプ)
+//--------------------------------------------------------------------
+//@{
+//[ADD] How high a jump goes. Must be higher than a desk, or nobody can get on it. Player capsule is 23.4 tall
+//([追加] ジャンプの高さ。机より高くないと誰も上に乗れない。プレイヤーのカプセルの高さは23.4)
+inline constexpr float JUMP_HEIGHT = 18.0f;
+//Standing = the floor is this close under the feet(立っている＝足の下のこの距離以内に床がある)
+inline constexpr float JUMP_GROUND_CHECK = 1.5f;
+//Seconds after a jump before the next one(ジャンプしてから次のジャンプまでの秒数)
+inline constexpr float JUMP_COOLDOWN = 0.2f;
+
+//[ADD] Gravity of Player and NPCs, units per second^2. Engine default = 98 (felt floaty). Bigger = falls faster, snappier jump.
+//The jump height stays JUMP_HEIGHT, because the jump speed is worked out from this gravity
+//([追加] プレイヤーとNPCの重力(1秒^2あたり)。エンジンの初期値＝98(ふわふわしていた)。大きいほど速く落ちて、ジャンプがキビキビする。
+// ジャンプの速さはこの重力から計算するので、ジャンプの高さはJUMP_HEIGHTのまま)
+inline constexpr float CHARACTER_GRAVITY = 250.0f;
+
+//NPC: jump when the item it wants is at least this much higher than its feet...(NPC：ほしいアイテムが足よりこれ以上高くて…)
+inline constexpr float NPC_JUMP_HEIGHT_DIFF = 4.0f;
+//...and this close (flat distance)(…この距離(水平)以内の時にジャンプする)
+inline constexpr float NPC_JUMP_DISTANCE = 18.0f;
+//[ADD] NPC looks this far ahead while walking. A desk this close in front = jump onto it. Bigger = jumps earlier
+//([追加] NPCは歩きながらこの距離だけ前を見る。この距離以内の前に机がある＝その上へジャンプ。大きいほど早く跳ぶ)
+inline constexpr float NPC_JUMP_LOOK_AHEAD = 8.0f;
+//@}
+
 }    // namespace PoittersPoint::StageConfig

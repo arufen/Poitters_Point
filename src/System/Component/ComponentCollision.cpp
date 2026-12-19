@@ -66,14 +66,18 @@ void ComponentCollision::OnHit(const HitInfo& hitInfo)
 {
     auto obj = GetOwner();
 #if 1
-    auto  contact_dir  = normalize(obj->GetTranslate() - obj->GetOldWorldMatrix().translate());
-    auto  gravity_dir  = normalize(now_gravity_);
-    float vertical_dot = dot(contact_dir, float3(0.0f, 1.0f, 0.0f));    // Y軸との一致度
-
+    //[CHANGE] Stop the fall only when the static thing pushes us UP (= a floor). A wall pushes sideways, so we keep falling.
+    //Before, ANY static hit while falling reset the fall speed, so hugging a wall after a jump made you float down slowly.
+    //A ceiling (push down) while going up stops the jump
+    //([変更] 落下を止めるのは、静的な物が「上」へ押し返す時(＝床)だけ。壁は横に押すので、そのまま落ち続ける。
+    // 前は落下中に静的な物に当たると何でも落下速度をリセットしていたので、ジャンプ後に壁にくっつくとゆっくり浮いていた。
+    // 上昇中に天井(下向きの押し返し)に当たったらジャンプを止める)
     if(hitInfo.hit_collision_->GetMass() < 0) {
-        const float contact_threshold = 0.7f;                            // Y軸方向にある程度近い接触のみ処理する
-        if(vertical_dot <= contact_threshold && gravity_dir.y < 0.0f)    // 下向き時のみ
-        {
+        const float push_y   = (float)hitInfo.push_.y;
+        const float fall_y   = (float)now_gravity_.y;
+        const bool  landing  = push_y > 0.0001f && fall_y <= 0.0f;    //Floor under us while falling(落下中に下に床)
+        const bool  head_hit = push_y < -0.0001f && fall_y > 0.0f;    //Ceiling while going up(上昇中に天井)
+        if(landing || head_hit) {
             now_gravity_  = float3(0.0f, 0.0f, 0.0f);
             prev_gravity_ = float3(0.0f, 0.0f, 0.0f);
             GetOwner()->SetGravity(now_gravity_);
