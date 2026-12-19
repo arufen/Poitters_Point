@@ -8,6 +8,7 @@
 #include "ItemBox.h"
 #include "Player.h"
 #include "Npc.h"
+#include "Ground.h"
 #include "Component/ComponentItemPickUp.h"
 #include <cmath>
 
@@ -110,11 +111,21 @@ float3 ItemSpawner::FindSpawnPoint() const
 
     float3 pos = {0.0f, StageConfig::ARENA_FLOOR_Y, 0.0f};
 
+    //[ADD] Last spot that was at least on the floor, used if no spot is free([追加] 少なくとも床の上だった最後の場所。空きがない時に使う)
+    float3 floorPos  = pos;
+    bool   haveFloor = false;
+
     //Try some random spots. If none is free, use the last one (better than no item)
     //(ランダムな場所をいくつか試す。空いている所がなければ最後の場所を使う(アイテムが出ないよりまし))
     for(int tryCount = 0; tryCount < StageConfig::SPAWN_TRY_COUNT; ++tryCount) {
         pos.x = RandRange(minX, maxX);
         pos.z = RandRange(minZ, maxZ);
+
+        //[ADD] Never on a desk, the curtain blocker, a wall top or outside the room([追加] 机・カーテン前のブロック・壁の上・部屋の外には絶対に出さない)
+        if(!Ground::IsSpawnFloor((float)pos.x, (float)pos.z))
+            continue;
+        floorPos  = pos;
+        haveFloor = true;
 
         bool ok = true;
 
@@ -137,10 +148,13 @@ float3 ItemSpawner::FindSpawnPoint() const
                     ok = false;
 
         if(ok)
-            break;
+            return pos;
     }
 
-    return pos;
+    //[CHANGE] No free spot: use the last floor spot, or search the floor only([変更] 空きがない：最後の床の場所を使うか、床だけを探す)
+    if(haveFloor)
+        return floorPos;
+    return Ground::RandomSpawnPoint(StageConfig::SPAWN_EDGE_MARGIN, StageConfig::ARENA_FLOOR_Y);
 }
 
 void ItemSpawner::RespawnAll()

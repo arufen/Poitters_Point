@@ -14,6 +14,7 @@
 #include "Component/ComponentKnockdown.h"
 #include "Component/ComponentNpcAction.h"
 #include "Component/ComponentCatchGuard.h"
+#include "Component/ComponentJump.h"
 #include "StageConfig.h"
 #include <cmath>
 #include <string>
@@ -50,10 +51,15 @@ bool Npc::Init()
                    ->SetHeight(23.4f);
 
     col->UseGravity();
+    //[ADD] Same gravity as the Player (StageConfig). The engine multiplies this by 100 inside([追加] プレイヤーと同じ重力(StageConfig)。エンジンの中で100倍される)
+    col->SetGravity(float3{0.0f, -StageConfig::CHARACTER_GRAVITY / 100.0f, 0.0f});
     col->SetCollisionGroup(ComponentCollision::CollisionGroup::PLAYER);
 
     //Same pickup component as the player, it works for any Object(プレイヤーと同じ拾うコンポーネント。どのObjectでも使える)
     AddComponent<ComponentPlayerPickUpTrigger>();
+
+    //[ADD] Jump, so the AI can reach items on desks([追加] ジャンプ。AIが机の上のアイテムに届くように)
+    AddComponent<ComponentJump>();
 
     //Invisible wall, so the NPC can not fall off the stage(見えない壁。NPCがステージから落ちないように)
     AddComponent<ComponentArenaBounds>();
@@ -203,6 +209,7 @@ void Npc::UpdateSearchItem()
     float3 myPos     = GetTranslate();
     float3 bestDir   = {0.0f, 0.0f, 0.0f};
     float  bestDist  = 1.0e30f;
+    float  bestY     = 0.0f;    //[ADD] Height of that item, to know if we must jump([追加] そのアイテムの高さ。ジャンプが必要か調べる)
     bool   foundItem = false;
 
     for(auto& item : Scene::GetObjectsPtr<PoittersPoint::Item>()) {
@@ -215,12 +222,22 @@ void Npc::UpdateSearchItem()
         if(dist < bestDist) {
             bestDist  = dist;
             bestDir   = toItem;
+            bestY     = (float)item->GetTranslate().y;
             foundItem = true;
         }
     }
 
-    if(foundItem && bestDist > 0.01f)
+    if(foundItem && bestDist > 0.01f) {
         MoveTowards(normalize(bestDir));
+
+        //[ADD] The item is up on something (a desk) and we are close: jump while still walking toward it, so we land on top
+        //([追加] アイテムが何か(机)の上にあって近い：その方へ歩きながらジャンプするので、上に着地する)
+        float heightDiff = bestY - (float)myPos.y;
+        if(heightDiff > StageConfig::NPC_JUMP_HEIGHT_DIFF && bestDist < StageConfig::NPC_JUMP_DISTANCE) {
+            if(auto jump = GetComponent<ComponentJump>())
+                jump->TryJump();
+        }
+    }
     else
         StopMove();
 }
@@ -386,8 +403,18 @@ void Npc::UpdateCooldown()
 // 動かすのと、プレイヤーと同じアニメを選ぶのは「体」がやる)
 void Npc::MoveTowards(const float3& dir)
 {
-    if(auto action = GetComponent<ComponentNpcAction>())
+    auto action = GetComponent<ComponentNpcAction>();
+    if(action)
         action->Move(dir);
+
+    //[ADD] A desk is in the way: jump onto it instead of pushing against it. Walls are too tall, so no jump there.
+    //Not while lifting/throwing (same rule as the Player)
+    //([追加] 机がじゃま：押し続けずに、その上へジャンプする。壁は高すぎるのでジャンプしない。
+    // 持ち上げ中・投げ中はしない(プレイヤーと同じルール))
+    if(action && action->IsBusy())
+        return;
+    if(auto jump = GetComponent<ComponentJump>(); jump && jump->ShouldJumpOver(dir))
+        jump->TryJump();
 }
 
 void Npc::StopMove()
