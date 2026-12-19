@@ -2,6 +2,7 @@
 //!	@file	MainStage.cpp
 //! @brief	MainStage
 //---------------------------------------------------------------------------
+
 #include "MainStage.h"
 //#include "TutorialX_GameOver.h"
 
@@ -11,6 +12,7 @@
 #include "Ground.h"
 #include "Item.h"
 #include "ConsumableItem.h"
+#include "Title.h"
 
 #include "MainCamera.h"
 #include "Component/ComponentMatch.h"
@@ -77,12 +79,18 @@ bool PoittersPoint_MainStage::Init()
     //(試合：カウントダウン、タイマー、ゲームオーバー→Resultシーン。キャラを全員作った後、最後に作る)
     if(auto match = Scene::Object::Create<::Object>("Match"))
         match->AddComponent<ComponentMatch>();
+    if(auto pause = Scene::Object::Create<::Object>("Pause"))
+        pause_ = pause->AddComponent<ComponentPause>();
 
     return true;
 }
 
 void PoittersPoint_MainStage::Update()
 {
+    if(pause_ && pause_->IsPaused()) {
+        return;
+    }
+
     itemSpawner_.Update(GetDeltaTime());
 }
 

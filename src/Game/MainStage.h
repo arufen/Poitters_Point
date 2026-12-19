@@ -5,6 +5,7 @@
 #pragma once
 #include <System/Scene.h>
 #include "ItemSpawner.h"
+#include "Component/ComponentPause.h"
 
 namespace PoittersPoint {
 
@@ -25,7 +26,9 @@ public:
 
 private:
     //Keeps the throwable item pool full (StageConfig.h)(投げるアイテムのプールを満タンに保つ(StageConfig.h))
-    ItemSpawner itemSpawner_;
+    ItemSpawner                     itemSpawner_;
+    std::shared_ptr<ComponentPause> pause_;
+    bool                            IsPaused() const { return pause_ && pause_->IsPaused(); }
 };
 
 }    // namespace PoittersPoint
